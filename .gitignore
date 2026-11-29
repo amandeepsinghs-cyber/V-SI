@@ -18,6 +18,9 @@
 !*.css
 !*.html
 !*.sh
+!*.tf
+!*.sql
+!.terraform.lock.hcl
 
 # 3) Re-include build / deploy / dependency config
 !.gitignore
@@ -67,3 +70,7 @@ app/synthetic_kb/
 apps/web/public/
 app/outbox/
 persona_system/board/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
