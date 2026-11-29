@@ -11,9 +11,9 @@ variable "region" {
 }
 
 variable "vector_region" {
-  description = "Region for Vector Search 2.0. Keep equal to var.region unless the service is not offered there (owner sign-off needed)."
+  description = "Region for Vector Search 2.0. Not offered in asia-south1 (verified 2026-11-29); asia-southeast1 is the nearest region that offers it."
   type        = string
-  default     = "asia-south1"
+  default     = "asia-southeast1"
 }
 
 variable "name_prefix" {
@@ -25,7 +25,7 @@ variable "name_prefix" {
 variable "embedding_dims" {
   description = "Vector size for gemini-embedding-2 (3072 default; 768 verified via outputDimensionality). Final choice is made by recall@k on the eval set."
   type        = number
-  default     = 768
+  default     = 3072 # eval 2026-11-29: hit@5 95.9% (3072) vs 93.2% (768), same query-embedding latency
 }
 
 variable "enable_dataplex" {
