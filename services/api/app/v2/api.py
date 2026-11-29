@@ -528,6 +528,11 @@ async def create_request(r: RequestIn) -> dict:
 
 
 @router.get("/requests")
+async def list_requests_route() -> list[dict]:
+    _ensure_store()  # fresh instance: load from Firestore before answering
+    return STORE.all()
+
+
 def list_requests() -> list[dict]:
     return STORE.all()
 
