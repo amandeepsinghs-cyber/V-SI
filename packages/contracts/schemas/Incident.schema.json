@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "incidentId": {
+      "title": "Incidentid",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "near_miss",
+        "first_aid",
+        "lti",
+        "hipo",
+        "environment",
+        "equipment"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "severity": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "hipo"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "criticalRisk": {
+      "title": "Criticalrisk",
+      "type": "string"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "assetId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assetid"
+    },
+    "personaIds": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Personaids",
+      "type": "array"
+    },
+    "date": {
+      "title": "Date",
+      "type": "string"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "icamPeepo": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Icampeepo",
+      "type": "object"
+    },
+    "capa": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Capa",
+      "type": "array"
+    },
+    "sopRefs": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Soprefs",
+      "type": "array"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "incidentId",
+    "type",
+    "severity",
+    "criticalRisk",
+    "siteId",
+    "personaIds",
+    "date",
+    "description",
+    "icamPeepo",
+    "capa",
+    "prov"
+  ],
+  "title": "Incident",
+  "type": "object"
+}

@@ -1,0 +1,69 @@
+# V-SI · CODE-ONLY repository (owner decision, 2026-11-29)
+# Everything is ignored by default; only source code, tests and build/deploy config are re-included.
+# Not in git (kept locally and in gs://v-si-516005-vsi-kb / BigQuery vsi_kb_v2): knowledge data, media,
+# rendered documents, images, docs/*.md, research, verbatims, branding, screenshots, decks.
+
+# 1) Ignore everything ...
+*
+# ... but keep walking into folders so the rules below can match
+!*/
+
+# 2) Re-include code
+!*.py
+!*.ts
+!*.tsx
+!*.js
+!*.cjs
+!*.mjs
+!*.css
+!*.html
+!*.sh
+
+# 3) Re-include build / deploy / dependency config
+!.gitignore
+!.gcloudignore
+!Makefile
+!Dockerfile
+!Dockerfile.*
+!*.toml
+!uv.lock
+!*.yaml
+!*.yml
+!infra/env/.env.example
+!apps/web/package.json
+!apps/web/package-lock.json
+!apps/web/tsconfig*.json
+!packages/contracts/**/*.json
+
+# 4) Never commit these, even if they look like code
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.tsbuildinfo
+.env
+.DS_Store
+Research/
+narrative_deck/
+docs/
+Verbatims/
+V-SI Branding Guide/
+knowledge/v2/
+knowledge/master/
+knowledge/scenes/
+knowledge/sops/
+knowledge/memory/
+knowledge/telemetry/
+knowledge/evals/
+knowledge/specs/
+persona_system/data/
+persona_system/avatars/
+persona_system/dossiers/
+persona_system/r4_levers/
+app/synthetic_kb/
+apps/web/public/
+app/outbox/
+persona_system/board/

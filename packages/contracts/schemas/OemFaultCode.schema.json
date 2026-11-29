@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "assetClass": {
+      "title": "Assetclass",
+      "type": "string"
+    },
+    "oem": {
+      "title": "Oem",
+      "type": "string"
+    },
+    "meaning": {
+      "title": "Meaning",
+      "type": "string"
+    },
+    "firstActions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Firstactions",
+      "type": "array"
+    },
+    "sopRefs": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Soprefs",
+      "type": "array"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "code",
+    "assetClass",
+    "oem",
+    "meaning",
+    "firstActions",
+    "prov"
+  ],
+  "title": "OemFaultCode",
+  "type": "object"
+}

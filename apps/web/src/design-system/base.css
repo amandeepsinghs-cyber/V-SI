@@ -1,0 +1,51 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+#root { height: 100dvh; }
+body { overscroll-behavior: none; }
+body {
+  font-family: var(--vsi-font-ui);
+  font-size: 16px;
+  color: var(--vsi-text);
+  background: var(--vsi-bg-glow), var(--vsi-bg);
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.mono {
+  font-family: var(--vsi-font-mono);
+}
+.vsi-wordmark {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: var(--vsi-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.vsi-card {
+  background: var(--vsi-surface);
+  border: 1px solid var(--vsi-border);
+  border-radius: var(--vsi-radius-md);
+  padding: 16px;
+}
+.vsi-muted {
+  color: var(--vsi-text-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "properties": {
+    "lineId": {
+      "description": "SOPID-L<nn>",
+      "title": "Lineid",
+      "type": "string"
+    },
+    "n": {
+      "title": "N",
+      "type": "integer"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "kind": {
+      "default": "step",
+      "enum": [
+        "heading",
+        "step",
+        "nogo",
+        "note",
+        "definition"
+      ],
+      "title": "Kind",
+      "type": "string"
+    }
+  },
+  "required": [
+    "lineId",
+    "n",
+    "text"
+  ],
+  "title": "SopLine",
+  "type": "object"
+}

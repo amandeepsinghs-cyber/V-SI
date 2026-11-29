@@ -1,0 +1,34 @@
+{
+  "properties": {
+    "reportId": {
+      "title": "Reportid",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "pending_approval",
+        "sent",
+        "sent_dry_run"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "recipient": {
+      "title": "Recipient",
+      "type": "string"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reportId",
+    "status",
+    "recipient",
+    "message"
+  ],
+  "title": "ApproveResult",
+  "type": "object"
+}

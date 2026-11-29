@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "permitId": {
+      "title": "Permitid",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "loto",
+        "hot_work",
+        "confined_space",
+        "work_at_height",
+        "track_block",
+        "electrical"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "assetId": {
+      "title": "Assetid",
+      "type": "string"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "requestedBy": {
+      "title": "Requestedby",
+      "type": "string"
+    },
+    "approvedBy": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approvedby"
+    },
+    "isolationPoints": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Isolationpoints",
+      "type": "array"
+    },
+    "locks": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Locks",
+      "type": "array"
+    },
+    "requestedAt": {
+      "title": "Requestedat",
+      "type": "string"
+    },
+    "approvedAt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approvedat"
+    },
+    "closedAt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Closedat"
+    },
+    "zeroEnergyProof": {
+      "default": false,
+      "title": "Zeroenergyproof",
+      "type": "boolean"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "permitId",
+    "kind",
+    "assetId",
+    "siteId",
+    "requestedBy",
+    "requestedAt",
+    "prov"
+  ],
+  "title": "Permit",
+  "type": "object"
+}

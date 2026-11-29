@@ -1,0 +1,24 @@
+{
+  "properties": {
+    "n": {
+      "title": "N",
+      "type": "integer"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "sopRef": {
+      "description": "e.g. VSF-STD-ENV-04 \u00b7 Lines 16\u201324",
+      "title": "Sopref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "n",
+    "text",
+    "sopRef"
+  ],
+  "title": "GuideStep",
+  "type": "object"
+}

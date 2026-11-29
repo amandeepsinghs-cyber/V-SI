@@ -1,0 +1,37 @@
+{
+  "properties": {
+    "sceneId": {
+      "title": "Sceneid",
+      "type": "string"
+    },
+    "personaId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Personaid"
+    },
+    "reportCode": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reportcode"
+    }
+  },
+  "required": [
+    "sceneId"
+  ],
+  "title": "ReportRequest",
+  "type": "object"
+}

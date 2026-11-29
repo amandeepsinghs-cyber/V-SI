@@ -1,0 +1,205 @@
+import { useEffect, useRef, useState } from 'react';
+import { blobToBase64, toWav } from './api2';
+import { useV2 } from './store2';
+import { canListen, listen } from '../lib/voice';
+
+type Mode = 'idle' | 'camera' | 'recording-video' | 'recording-audio';
+
+/** When the live camera is on, asking a question (voice or text) automatically attaches the current frame. */
+let frameGrabber: (() => string | null) | null = null;
+
+/** Talk/Show bar: mic (voice question), record video+sound, record sound, photo, upload, type. */
+export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () => void }) {
+  const { ask, busy, lang } = useV2();
+  const [text, setText] = useState('');
+  const [listening, setListening] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const submit = async (t: string) => {
+    if (busy) return;
+    onStart?.();
+    setText('');
+    const frame = frameGrabber?.();
+    if (frame) await ask({ text: t, media: [{ mimeType: 'image/jpeg', data: frame }], mediaLabel: '📷 Live frame' });
+    else await ask({ text: t });
+  };
+
+  const mic = () => {
+    if (listening || !canListen()) {
+      if (!canListen()) useV2.getState().notify('Voice input needs Chrome. Type or use Gemini Live (next phase).');
+      return;
+    }
+    setListening(true);
+    listen(lang, (t, final) => {
+      setText(t);
+      if (final) void submit(t);
+    }, () => setListening(false));
+  };
+
+  const onFile = async (f?: File) => {
+    if (!f) return;
+    onStart?.();
+    let blob: Blob = f;
+    let mime = f.type || 'application/octet-stream';
+    if (mime.startsWith('audio/') && !/wav|mpeg|mp3|ogg|flac|aac/.test(mime)) {
+      blob = await toWav(f);
+      mime = 'audio/wav';
+    }
+    await ask({ text, media: [{ mimeType: mime, data: await blobToBase64(blob) }], mediaLabel: `📎 ${f.name}` });
+    setText('');
+  };
+
+  return (
+    <div className={`talkbar${big ? ' big' : ''}`}>
+      <button type="button" className={`tb-btn mic${listening ? ' on' : ''}`} onClick={mic} title="Speak (any language)" aria-label="Speak">🎙</button>
+      <input
+        className="tb-input"
+        value={text}
+        placeholder={big ? 'Ask V-SI anything, in any language, or show it a machine…' : 'Ask about what you see or hear…'}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && text.trim() && void submit(text)}
+      />
+      <button type="button" className="tb-btn" onClick={() => fileRef.current?.click()} title="Upload photo, video, sound or PDF" aria-label="Upload">⇪</button>
+      <input ref={fileRef} type="file" hidden accept="image/*,video/*,audio/*,application/pdf" onChange={(e) => void onFile(e.target.files?.[0])} />
+      <button type="button" className="tb-send" disabled={busy || !text.trim()} onClick={() => void submit(text)}>
+        {busy ? 'V-SI is thinking…' : 'Ask'}
+      </button>
+    </div>
+  );
+}
+
+/** Capture stage: live camera preview + record 8 s video with sound, record sound only, take photo. */
+export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | null; sampleImage?: string | null }) {
+  const { ask, busy } = useV2();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [mode, setMode] = useState<Mode>('idle');
+  const [secs, setSecs] = useState(0);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    frameGrabber = null;
+  }, []);
+  useEffect(() => {
+    frameGrabber = mode === 'camera' ? () => {
+      const v = videoRef.current;
+      if (!v || !v.videoWidth) return null;
+      const c = document.createElement('canvas');
+      const scale = Math.min(1, 1280 / v.videoWidth);
+      c.width = Math.round(v.videoWidth * scale);
+      c.height = Math.round(v.videoHeight * scale);
+      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    } : null;
+  }, [mode]);
+  useEffect(() => setPreview(null), [sampleUrl, sampleImage]);
+
+  const startCamera = async () => {
+    setErr(null);
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setErr('Camera and microphone need HTTPS or localhost. Use upload or a sample clip.');
+      return;
+    }
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: true });
+      streamRef.current = s;
+      setMode('camera');
+      setPreview(null);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = s;
+          void videoRef.current.play();
+        }
+      });
+    } catch (e) {
+      setErr(`Camera/mic unavailable: ${(e as Error).message}`);
+    }
+  };
+
+  const record = async (audioOnly: boolean) => {
+    let s = streamRef.current;
+    if (!s) {
+      try {
+        s = await navigator.mediaDevices.getUserMedia(audioOnly ? { audio: true } : { video: { facingMode: { ideal: 'environment' } }, audio: true });
+        streamRef.current = s;
+      } catch (e) {
+        setErr(`Microphone unavailable: ${(e as Error).message}`);
+        return;
+      }
+    }
+    const tracks = audioOnly ? s.getAudioTracks() : s.getTracks();
+    const rec = new MediaRecorder(new MediaStream(tracks), audioOnly ? undefined : { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus') ? 'video/webm;codecs=vp8,opus' : 'video/webm' });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      const raw = new Blob(chunks, { type: rec.mimeType });
+      setMode(streamRef.current?.getVideoTracks().length ? 'camera' : 'idle');
+      if (audioOnly) {
+        const wav = await toWav(raw);
+        await ask({ text: '', media: [{ mimeType: 'audio/wav', data: await blobToBase64(wav) }], mediaLabel: '🔊 8 s sound recording' });
+      } else {
+        setPreview(URL.createObjectURL(raw));
+        await ask({ text: '', media: [{ mimeType: 'video/webm', data: await blobToBase64(raw) }], mediaLabel: '🎥 8 s video with sound' });
+      }
+    };
+    setMode(audioOnly ? 'recording-audio' : 'recording-video');
+    setSecs(8);
+    rec.start();
+    const iv = setInterval(() => setSecs((x) => x - 1), 1000);
+    setTimeout(() => {
+      clearInterval(iv);
+      rec.stop();
+    }, 8000);
+  };
+
+  const photo = async () => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return startCamera();
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext('2d')!.drawImage(v, 0, 0);
+    const data = c.toDataURL('image/jpeg', 0.88);
+    setPreview(data);
+    await ask({ text: '', media: [{ mimeType: 'image/jpeg', data: data.split(',')[1] }], mediaLabel: '📷 Photo' });
+  };
+
+  const recording = mode === 'recording-video' || mode === 'recording-audio';
+  return (
+    <div className="stage">
+      <div className={`stage-frame${recording ? ' rec' : ''}${busy ? ' scanning' : ''}${mode !== 'idle' && !preview ? ' live' : ''}`}>
+        {mode !== 'idle' && !preview ? (
+          <video ref={videoRef} muted playsInline />
+        ) : preview?.startsWith('data:image') ? (
+          <img src={preview} alt="Captured" />
+        ) : preview ? (
+          <video src={preview} controls playsInline />
+        ) : sampleImage ? (
+          <img key={sampleImage} src={sampleImage} alt="Sample invoice" className="doc-img" />
+        ) : sampleUrl ? (
+          <video key={sampleUrl} src={sampleUrl} controls playsInline loop />
+        ) : (
+          <div className="stage-empty">
+            <div className="stage-empty-icon">◎</div>
+            <div>Point at the machine or work area, or pick a sample clip</div>
+          </div>
+        )}
+        {mode !== 'idle' && !preview && !recording && <div className="live-badge">● LIVE</div>}
+        {!(mode !== 'idle' && !preview) && !preview && sampleImage && <div className="sample-badge">Synthetic demo invoice</div>}
+        {!(mode !== 'idle' && !preview) && !preview && !sampleImage && sampleUrl && <div className="sample-badge">AI-generated sample · not a real recording</div>}
+        {recording && <div className="rec-badge">● REC {secs}s · {mode === 'recording-audio' ? 'sound' : 'video + sound'}</div>}
+        {busy && <span className="scan-line" />}
+        {busy && <div className="stage-status">V-SI is looking and listening…</div>}
+      </div>
+      {err && <div className="stage-err">{err}</div>}
+      <div className="stage-controls">
+        <button type="button" className="cap-btn" onClick={() => void startCamera()} disabled={busy || recording}>◎ Camera</button>
+        <button type="button" className="cap-btn primary" onClick={() => void record(false)} disabled={busy || recording}>🎥 Record 8 s</button>
+        <button type="button" className="cap-btn" onClick={() => void record(true)} disabled={busy || recording}>🔊 Sound 8 s</button>
+        <button type="button" className="cap-btn" onClick={() => void photo()} disabled={busy || recording}>📷 Photo</button>
+      </div>
+    </div>
+  );
+}

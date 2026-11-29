@@ -1,0 +1,20 @@
+# Data generation config: PLACEHOLDER until docs/demo/DEMO_FLOW.md is locked.
+status: blocked_on_demo_flow_lock
+demo_flow: ../../docs/demo/DEMO_FLOW.md
+
+models:
+  text: TBD            # latest Gemini Flash; pin the exact version at B1 start
+  image: TBD           # Gemini image model (Nano Banana family)
+  verifier: TBD        # must differ from `text`
+
+volumes:               # sized from the locked flow, not guessed
+  sops: TBD
+  drona_cards: TBD
+  eval_questions: TBD
+  scenes: TBD
+  languages: [en, hi, mewari, marwari, or, te]   # confirm at flow lock
+
+gates:
+  schema_valid_pct: 100
+  citation_resolves_pct: 100
+  human_spot_check_pct: 10

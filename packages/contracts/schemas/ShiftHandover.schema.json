@@ -1,0 +1,99 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "handoverId": {
+      "title": "Handoverid",
+      "type": "string"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "personaId": {
+      "title": "Personaid",
+      "type": "string"
+    },
+    "shift": {
+      "enum": [
+        "A",
+        "B",
+        "C"
+      ],
+      "title": "Shift",
+      "type": "string"
+    },
+    "date": {
+      "title": "Date",
+      "type": "string"
+    },
+    "openIssues": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Openissues",
+      "type": "array"
+    },
+    "defects": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Defects",
+      "type": "array"
+    },
+    "transcript": {
+      "title": "Transcript",
+      "type": "string"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "handoverId",
+    "siteId",
+    "personaId",
+    "shift",
+    "date",
+    "openIssues",
+    "transcript",
+    "prov"
+  ],
+  "title": "ShiftHandover",
+  "type": "object"
+}

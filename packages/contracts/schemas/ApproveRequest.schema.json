@@ -1,0 +1,16 @@
+{
+  "properties": {
+    "approver": {
+      "default": "Shift Mine Captain",
+      "title": "Approver",
+      "type": "string"
+    },
+    "dryRun": {
+      "default": true,
+      "title": "Dryrun",
+      "type": "boolean"
+    }
+  },
+  "title": "ApproveRequest",
+  "type": "object"
+}

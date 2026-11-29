@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "cardId": {
+      "title": "Cardid",
+      "type": "string"
+    },
+    "personaIds": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Personaids",
+      "type": "array"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "assetId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Assetid"
+    },
+    "symptom": {
+      "title": "Symptom",
+      "type": "string"
+    },
+    "rootCausePeepo": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "People/Environment/Equipment/Procedure/Organisation",
+      "title": "Rootcausepeepo",
+      "type": "object"
+    },
+    "verifiedFix": {
+      "title": "Verifiedfix",
+      "type": "string"
+    },
+    "outcome": {
+      "title": "Outcome",
+      "type": "string"
+    },
+    "sopRefs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Soprefs",
+      "type": "array"
+    },
+    "vernacularSummary": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "title": "Vernacularsummary",
+      "type": "object"
+    },
+    "author": {
+      "title": "Author",
+      "type": "string"
+    },
+    "date": {
+      "title": "Date",
+      "type": "string"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "cardId",
+    "personaIds",
+    "siteId",
+    "symptom",
+    "rootCausePeepo",
+    "verifiedFix",
+    "outcome",
+    "sopRefs",
+    "author",
+    "date",
+    "prov"
+  ],
+  "title": "DronaRecord",
+  "type": "object"
+}

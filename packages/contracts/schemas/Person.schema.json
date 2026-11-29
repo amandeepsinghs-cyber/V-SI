@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "personId": {
+      "title": "Personid",
+      "type": "string"
+    },
+    "name": {
+      "description": "Synthetic composite name, never a real person",
+      "title": "Name",
+      "type": "string"
+    },
+    "personaId": {
+      "title": "Personaid",
+      "type": "string"
+    },
+    "cadre": {
+      "title": "Cadre",
+      "type": "string"
+    },
+    "vendor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Vendor"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "shift": {
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "G"
+      ],
+      "title": "Shift",
+      "type": "string"
+    },
+    "preferredLanguage": {
+      "default": "auto",
+      "title": "Preferredlanguage",
+      "type": "string"
+    },
+    "skillLevel": {
+      "enum": [
+        "novice",
+        "competent",
+        "expert"
+      ],
+      "title": "Skilllevel",
+      "type": "string"
+    },
+    "certifications": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Certifications",
+      "type": "array"
+    },
+    "supervisorId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supervisorid"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "personId",
+    "name",
+    "personaId",
+    "cadre",
+    "siteId",
+    "shift",
+    "skillLevel",
+    "prov"
+  ],
+  "title": "Person",
+  "type": "object"
+}

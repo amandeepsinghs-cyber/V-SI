@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "business": {
+      "enum": [
+        "zinc",
+        "aluminium",
+        "power",
+        "iron_ore",
+        "oil_gas",
+        "cross"
+      ],
+      "title": "Business",
+      "type": "string"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "underground_mine",
+        "open_pit",
+        "smelter",
+        "refinery",
+        "power_plant",
+        "mill",
+        "well_pad"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "zones": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Zones",
+      "type": "array"
+    },
+    "musterPoints": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Musterpoints",
+      "type": "array"
+    },
+    "refugeChambers": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Refugechambers",
+      "type": "array"
+    },
+    "spillKitLocations": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Spillkitlocations",
+      "type": "array"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "siteId",
+    "name",
+    "business",
+    "state",
+    "kind",
+    "zones",
+    "prov"
+  ],
+  "title": "Site",
+  "type": "object"
+}

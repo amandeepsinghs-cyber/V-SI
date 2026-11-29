@@ -1,0 +1,56 @@
+{
+  "properties": {
+    "cardId": {
+      "title": "Cardid",
+      "type": "string"
+    },
+    "site": {
+      "title": "Site",
+      "type": "string"
+    },
+    "asset": {
+      "title": "Asset",
+      "type": "string"
+    },
+    "author": {
+      "title": "Author",
+      "type": "string"
+    },
+    "symptom": {
+      "title": "Symptom",
+      "type": "string"
+    },
+    "rootCause": {
+      "title": "Rootcause",
+      "type": "string"
+    },
+    "verifiedFix": {
+      "title": "Verifiedfix",
+      "type": "string"
+    },
+    "outcome": {
+      "title": "Outcome",
+      "type": "string"
+    },
+    "vernacular": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "title": "Vernacular",
+      "type": "object"
+    }
+  },
+  "required": [
+    "cardId",
+    "site",
+    "asset",
+    "author",
+    "symptom",
+    "rootCause",
+    "verifiedFix",
+    "outcome"
+  ],
+  "title": "DronaCard",
+  "type": "object"
+}

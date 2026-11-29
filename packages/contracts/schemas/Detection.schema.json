@@ -1,0 +1,45 @@
+{
+  "properties": {
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "violation",
+        "hazard",
+        "control"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "box": {
+      "description": "x, y, w, h as % of image",
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "title": "Box",
+      "type": "array"
+    }
+  },
+  "required": [
+    "label",
+    "kind",
+    "box"
+  ],
+  "title": "Detection",
+  "type": "object"
+}

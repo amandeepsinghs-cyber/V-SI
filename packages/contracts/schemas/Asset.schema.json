@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "assetId": {
+      "title": "Assetid",
+      "type": "string"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "zone": {
+      "title": "Zone",
+      "type": "string"
+    },
+    "assetClass": {
+      "title": "Assetclass",
+      "type": "string"
+    },
+    "oem": {
+      "title": "Oem",
+      "type": "string"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "criticality": {
+      "enum": [
+        "A",
+        "B",
+        "C"
+      ],
+      "title": "Criticality",
+      "type": "string"
+    },
+    "personaIds": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Personaids",
+      "type": "array"
+    },
+    "signals": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Signals",
+      "type": "array"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "assetId",
+    "siteId",
+    "zone",
+    "assetClass",
+    "oem",
+    "model",
+    "criticality",
+    "personaIds",
+    "prov"
+  ],
+  "title": "Asset",
+  "type": "object"
+}

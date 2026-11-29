@@ -1,0 +1,22 @@
+# V-SI single-service image: serves the pre-built apps/web/dist plus /api from FastAPI.
+# Build from the V-SI/ root:  docker build -f Dockerfile.vsi -t vsi .
+# (The legacy `Dockerfile` for app/server.py is intentionally left untouched until cutover.)
+
+# Web is built and tested locally first (deploy.sh runs `npm run build`); npm ci inside Cloud Build
+# crashed ("Exit handler never called"), so the verified dist/ is copied as-is.
+
+# ---------- API runtime ----------
+FROM python:3.12-slim AS api
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=8080
+RUN pip install --no-cache-dir uv
+WORKDIR /srv
+# Repo layout is preserved so config.py's REPO_ROOT paths resolve.
+COPY services/api/pyproject.toml services/api/uv.lock services/api/
+RUN cd services/api && uv sync --frozen --no-dev
+COPY services/api/ services/api/
+COPY persona_system/data/vsi_runtime_manifest.json persona_system/data/
+COPY app/synthetic_kb/ app/synthetic_kb/
+COPY knowledge/ knowledge/
+COPY apps/web/dist/ apps/web/dist/
+WORKDIR /srv/services/api
+CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

@@ -1,0 +1,46 @@
+{
+  "properties": {
+    "termId": {
+      "title": "Termid",
+      "type": "string"
+    },
+    "english": {
+      "title": "English",
+      "type": "string"
+    },
+    "translations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Translations",
+      "type": "object"
+    },
+    "personaIds": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Personaids",
+      "type": "array"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    }
+  },
+  "required": [
+    "termId",
+    "english",
+    "translations"
+  ],
+  "title": "GlossaryTerm",
+  "type": "object"
+}

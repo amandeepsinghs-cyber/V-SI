@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "DronaCard": {
+      "properties": {
+        "cardId": {
+          "title": "Cardid",
+          "type": "string"
+        },
+        "site": {
+          "title": "Site",
+          "type": "string"
+        },
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "author": {
+          "title": "Author",
+          "type": "string"
+        },
+        "symptom": {
+          "title": "Symptom",
+          "type": "string"
+        },
+        "rootCause": {
+          "title": "Rootcause",
+          "type": "string"
+        },
+        "verifiedFix": {
+          "title": "Verifiedfix",
+          "type": "string"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "vernacular": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Vernacular",
+          "type": "object"
+        }
+      },
+      "required": [
+        "cardId",
+        "site",
+        "asset",
+        "author",
+        "symptom",
+        "rootCause",
+        "verifiedFix",
+        "outcome"
+      ],
+      "title": "DronaCard",
+      "type": "object"
+    },
+    "GuideStep": {
+      "properties": {
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "sopRef": {
+          "description": "e.g. VSF-STD-ENV-04 \u00b7 Lines 16\u201324",
+          "title": "Sopref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "text",
+        "sopRef"
+      ],
+      "title": "GuideStep",
+      "type": "object"
+    },
+    "SopCitation": {
+      "properties": {
+        "sopId": {
+          "title": "Sopid",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "section": {
+          "title": "Section",
+          "type": "string"
+        },
+        "lineRange": {
+          "title": "Linerange",
+          "type": "string"
+        },
+        "quote": {
+          "description": "Exact clause text, the line that is highlighted in the UI",
+          "title": "Quote",
+          "type": "string"
+        },
+        "criticalRisk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Criticalrisk"
+        }
+      },
+      "required": [
+        "sopId",
+        "title",
+        "section",
+        "lineRange",
+        "quote"
+      ],
+      "title": "SopCitation",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "dataSource": {
+      "enum": [
+        "seed-placeholder",
+        "generated",
+        "live"
+      ],
+      "title": "Datasource",
+      "type": "string"
+    },
+    "answer": {
+      "title": "Answer",
+      "type": "string"
+    },
+    "lang": {
+      "title": "Lang",
+      "type": "string"
+    },
+    "grounding": {
+      "description": "primary = Vedanta SOP; advisory = fallback",
+      "enum": [
+        "primary",
+        "advisory"
+      ],
+      "title": "Grounding",
+      "type": "string"
+    },
+    "citations": {
+      "items": {
+        "$ref": "#/$defs/SopCitation"
+      },
+      "title": "Citations",
+      "type": "array"
+    },
+    "drona": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DronaCard"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "steps": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/GuideStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dataSource",
+    "answer",
+    "lang",
+    "grounding",
+    "citations"
+  ],
+  "title": "ChatResponse",
+  "type": "object"
+}

@@ -1,0 +1,1212 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "V-SI API",
+    "version": "0.3.0"
+  },
+  "paths": {
+    "/api/live/{persona_id}/snapshot": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Snapshot",
+        "operationId": "snapshot_api_live__persona_id__snapshot_get",
+        "parameters": [
+          {
+            "name": "persona_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Persona Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Snapshot Api Live  Persona Id  Snapshot Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/{persona_id}/trigger": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Trigger",
+        "operationId": "trigger_api_live__persona_id__trigger_post",
+        "parameters": [
+          {
+            "name": "persona_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Persona Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Trigger Api Live  Persona Id  Trigger Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/{persona_id}": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Stream",
+        "operationId": "stream_api_live__persona_id__get",
+        "parameters": [
+          {
+            "name": "persona_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Persona Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Health Api Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bootstrap": {
+      "get": {
+        "summary": "Bootstrap",
+        "operationId": "bootstrap_api_bootstrap_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bootstrap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vision": {
+      "post": {
+        "summary": "Vision",
+        "operationId": "vision_api_vision_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "summary": "Chat",
+        "operationId": "chat_api_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports": {
+      "get": {
+        "summary": "List Reports",
+        "operationId": "list_reports_api_reports_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Report"
+                  },
+                  "type": "array",
+                  "title": "Response List Reports Api Reports Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Report",
+        "operationId": "create_report_api_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{report_id}": {
+      "get": {
+        "summary": "Get Report",
+        "operationId": "get_report_api_reports__report_id__get",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{report_id}/approve": {
+      "post": {
+        "summary": "Approve Report",
+        "operationId": "approve_report_api_reports__report_id__approve_post",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproveResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApproveRequest": {
+        "properties": {
+          "approver": {
+            "type": "string",
+            "title": "Approver",
+            "default": "Shift Mine Captain"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "title": "Dryrun",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ApproveRequest"
+      },
+      "ApproveResult": {
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "title": "Reportid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_approval",
+              "sent",
+              "sent_dry_run"
+            ],
+            "title": "Status"
+          },
+          "recipient": {
+            "type": "string",
+            "title": "Recipient"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reportId",
+          "status",
+          "recipient",
+          "message"
+        ],
+        "title": "ApproveResult"
+      },
+      "Bootstrap": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "dataSource": {
+            "type": "string",
+            "enum": [
+              "seed-placeholder",
+              "generated",
+              "live"
+            ],
+            "title": "Datasource"
+          },
+          "personas": {
+            "items": {
+              "$ref": "#/components/schemas/PersonaSummary"
+            },
+            "type": "array",
+            "title": "Personas"
+          },
+          "scenes": {
+            "items": {
+              "$ref": "#/components/schemas/SceneSummary"
+            },
+            "type": "array",
+            "title": "Scenes"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/LanguageOption"
+            },
+            "type": "array",
+            "title": "Languages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "dataSource",
+          "personas",
+          "scenes",
+          "languages"
+        ],
+        "title": "Bootstrap"
+      },
+      "ChatRequest": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "lang": {
+            "type": "string",
+            "title": "Lang",
+            "default": "en"
+          },
+          "sceneId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sceneid"
+          },
+          "personaId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personaid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "ChatRequest"
+      },
+      "ChatResponse": {
+        "properties": {
+          "dataSource": {
+            "type": "string",
+            "enum": [
+              "seed-placeholder",
+              "generated",
+              "live"
+            ],
+            "title": "Datasource"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "lang": {
+            "type": "string",
+            "title": "Lang"
+          },
+          "grounding": {
+            "type": "string",
+            "enum": [
+              "primary",
+              "advisory"
+            ],
+            "title": "Grounding",
+            "description": "primary = Vedanta SOP; advisory = fallback"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/SopCitation"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "drona": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DronaCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/GuideStep"
+            },
+            "type": "array",
+            "title": "Steps",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataSource",
+          "answer",
+          "lang",
+          "grounding",
+          "citations"
+        ],
+        "title": "ChatResponse"
+      },
+      "Detection": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "violation",
+              "hazard",
+              "control"
+            ],
+            "title": "Kind"
+          },
+          "box": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Box",
+            "description": "x, y, w, h as % of image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "kind",
+          "box"
+        ],
+        "title": "Detection"
+      },
+      "DronaCard": {
+        "properties": {
+          "cardId": {
+            "type": "string",
+            "title": "Cardid"
+          },
+          "site": {
+            "type": "string",
+            "title": "Site"
+          },
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "symptom": {
+            "type": "string",
+            "title": "Symptom"
+          },
+          "rootCause": {
+            "type": "string",
+            "title": "Rootcause"
+          },
+          "verifiedFix": {
+            "type": "string",
+            "title": "Verifiedfix"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "vernacular": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Vernacular",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "cardId",
+          "site",
+          "asset",
+          "author",
+          "symptom",
+          "rootCause",
+          "verifiedFix",
+          "outcome"
+        ],
+        "title": "DronaCard"
+      },
+      "GuideStep": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "sopRef": {
+            "type": "string",
+            "title": "Sopref",
+            "description": "e.g. VSF-STD-ENV-04 \u00b7 Lines 16\u201324"
+          }
+        },
+        "type": "object",
+        "required": [
+          "n",
+          "text",
+          "sopRef"
+        ],
+        "title": "GuideStep"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LanguageOption": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "liveVoice": {
+            "type": "boolean",
+            "title": "Livevoice",
+            "description": "True if Gemini Live speaks it natively; False = text or Hindi-voice approximation",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "LanguageOption"
+      },
+      "PersonaSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages",
+            "default": []
+          },
+          "connectivityZone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectivityzone"
+          },
+          "vsiModalities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Vsimodalities",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "PersonaSummary"
+      },
+      "Report": {
+        "properties": {
+          "dataSource": {
+            "type": "string",
+            "enum": [
+              "seed-placeholder",
+              "generated",
+              "live"
+            ],
+            "title": "Datasource"
+          },
+          "reportId": {
+            "type": "string",
+            "title": "Reportid"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "sceneId": {
+            "type": "string",
+            "title": "Sceneid"
+          },
+          "site": {
+            "type": "string",
+            "title": "Site"
+          },
+          "personaId": {
+            "type": "string",
+            "title": "Personaid"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_approval",
+              "sent",
+              "sent_dry_run"
+            ],
+            "title": "Status"
+          },
+          "recipient": {
+            "type": "string",
+            "title": "Recipient"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "photoUrl": {
+            "type": "string",
+            "title": "Photourl"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSection"
+            },
+            "type": "array",
+            "title": "Sections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataSource",
+          "reportId",
+          "code",
+          "title",
+          "sceneId",
+          "site",
+          "personaId",
+          "createdAt",
+          "status",
+          "recipient",
+          "severity",
+          "photoUrl",
+          "sections"
+        ],
+        "title": "Report"
+      },
+      "ReportRequest": {
+        "properties": {
+          "sceneId": {
+            "type": "string",
+            "title": "Sceneid"
+          },
+          "personaId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personaid"
+          },
+          "reportCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reportcode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sceneId"
+        ],
+        "title": "ReportRequest"
+      },
+      "ReportSection": {
+        "properties": {
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "heading"
+        ],
+        "title": "ReportSection"
+      },
+      "SceneSummary": {
+        "properties": {
+          "sceneId": {
+            "type": "string",
+            "title": "Sceneid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "site": {
+            "type": "string",
+            "title": "Site"
+          },
+          "domain": {
+            "type": "string",
+            "title": "Domain"
+          },
+          "personaId": {
+            "type": "string",
+            "title": "Personaid"
+          },
+          "photoUrl": {
+            "type": "string",
+            "title": "Photourl"
+          },
+          "reportCode": {
+            "type": "string",
+            "title": "Reportcode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sceneId",
+          "title",
+          "site",
+          "domain",
+          "personaId",
+          "photoUrl",
+          "reportCode"
+        ],
+        "title": "SceneSummary"
+      },
+      "SopCitation": {
+        "properties": {
+          "sopId": {
+            "type": "string",
+            "title": "Sopid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "lineRange": {
+            "type": "string",
+            "title": "Linerange"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote",
+            "description": "Exact clause text, the line that is highlighted in the UI"
+          },
+          "criticalRisk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticalrisk"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sopId",
+          "title",
+          "section",
+          "lineRange",
+          "quote"
+        ],
+        "title": "SopCitation"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VisionRequest": {
+        "properties": {
+          "sceneId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sceneid"
+          },
+          "imageBase64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagebase64"
+          },
+          "personaId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Personaid"
+          },
+          "lang": {
+            "type": "string",
+            "title": "Lang",
+            "default": "en"
+          }
+        },
+        "type": "object",
+        "title": "VisionRequest"
+      },
+      "VisionResult": {
+        "properties": {
+          "dataSource": {
+            "type": "string",
+            "enum": [
+              "seed-placeholder",
+              "generated",
+              "live"
+            ],
+            "title": "Datasource"
+          },
+          "scene": {
+            "$ref": "#/components/schemas/SceneSummary"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "STOP",
+              "CAUTION",
+              "COMPLIANT"
+            ],
+            "title": "Verdict"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "detections": {
+            "items": {
+              "$ref": "#/components/schemas/Detection"
+            },
+            "type": "array",
+            "title": "Detections"
+          },
+          "citation": {
+            "$ref": "#/components/schemas/SopCitation"
+          },
+          "drona": {
+            "$ref": "#/components/schemas/DronaCard"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/GuideStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataSource",
+          "scene",
+          "verdict",
+          "severity",
+          "headline",
+          "detections",
+          "citation",
+          "drona",
+          "steps"
+        ],
+        "title": "VisionResult"
+      }
+    }
+  }
+}

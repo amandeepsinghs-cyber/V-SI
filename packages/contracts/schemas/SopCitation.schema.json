@@ -1,0 +1,46 @@
+{
+  "properties": {
+    "sopId": {
+      "title": "Sopid",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "section": {
+      "title": "Section",
+      "type": "string"
+    },
+    "lineRange": {
+      "title": "Linerange",
+      "type": "string"
+    },
+    "quote": {
+      "description": "Exact clause text, the line that is highlighted in the UI",
+      "title": "Quote",
+      "type": "string"
+    },
+    "criticalRisk": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Criticalrisk"
+    }
+  },
+  "required": [
+    "sopId",
+    "title",
+    "section",
+    "lineRange",
+    "quote"
+  ],
+  "title": "SopCitation",
+  "type": "object"
+}

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>V-SI · Vedanta Super Intelligence — Multimodal Field &amp; Supervisor Experience</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/app/static/vsi_app.css">
+</head>
+<body>
+
+<header class="app-topbar">
+  <div class="brand-row">
+    <span class="vsi-logo">V-SI</span>
+    <div>
+      <div style="font-weight:700;font-size:15px;">Vedanta Super Intelligence · Live Multimodal Field &amp; Supervisor Demo</div>
+      <div style="font-size:11.5px;color:#93C5FD;">Har Haath Mein Intelligence · Line-Cited SOPs + SAKSHAM DRONA Memory + Automated Reporting</div>
+    </div>
+  </div>
+  <div class="top-links">
+    <button type="button" class="top-btn" id="toggle-tts-btn">🔈 Voice Audio: OFF</button>
+    <a class="top-btn" href="/persona_system/board/persona_map.html">Vulnerability Board ↗</a>
+    <a class="top-btn green" href="/narrative_deck/index.html?s=6">← Back to Pitch Deck (Slide 06: Impact &amp; Architecture)</a>
+  </div>
+</header>
+
+<main class="workspace-grid">
+
+  <!-- LEFT: RUGGED FRONTLINE WORKER MOBILE VIEW -->
+  <section class="mobile-shell" aria-label="Frontline Worker Mobile Handset">
+    <div class="mobile-screen">
+      <div class="m-header">
+        <div class="m-status-row">
+          <span>V-SI FIELD EDGE · v1.0</span>
+          <span class="offline-pill" id="conn-badge">⚡ Offline Edge Ready</span>
+        </div>
+        <div class="m-select-row">
+          <select id="persona-select" class="m-select" aria-label="Active Persona"></select>
+          <select id="lang-select" class="m-select" aria-label="Language">
+            <option value="en">English</option>
+            <option value="hi">हिन्दी / Hinglish</option>
+            <option value="mewari">मेवाड़ी (Mewari)</option>
+            <option value="or">ଓଡ଼ିଆ (Odia)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mode-bar">
+        <button type="button" class="mode-chip active" data-mode="mobile_camera">📱 Worker Mobile Camera</button>
+        <button type="button" class="mode-chip" data-mode="cctv_stream">📹 Existing T-Pulse / Plant CCTV</button>
+      </div>
+
+      <div class="lens-box">
+        <div class="scene-pills" id="scene-pills"></div>
+        <div class="camera-viewport" id="camera-viewport">
+          <img id="camera-img" src="/app/static/demo_photos/mining_ug_oil_washdown.jpg" alt="Active field camera frame">
+        </div>
+        <div class="cam-actions">
+          <button type="button" class="cam-btn scan" id="scan-now-btn">🔍 Analyze Frame vs. SOP</button>
+          <button type="button" class="cam-btn upload" id="upload-photo-btn">📷 Live Camera / Upload</button>
+          <input type="file" id="photo-file-inp" accept="image/*" capture="environment" style="display:none;">
+        </div>
+      </div>
+
+      <div class="chat-stream" id="chat-stream"></div>
+
+      <div class="quick-prompts">
+        <button type="button" class="qp-btn" data-prompt="What mitigating actions should I take step by step?">Step-by-step actions?</button>
+        <button type="button" class="qp-btn" data-prompt="Hindi mein step by step samjhao abhi kya karna hai?">हिन्दी में समझाओ</button>
+        <button type="button" class="qp-btn" data-prompt="How does this protect metal/oil recovery and equipment uptime?">Recovery &amp; Uptime impact?</button>
+        <button type="button" class="qp-btn" data-prompt="Generate the Field Hazard Report and stage email to amandeepsinghs@google.com">Generate &amp; Email Report</button>
+      </div>
+
+      <div class="chat-input-bar">
+        <button type="button" class="mic-btn" id="mic-btn" title="Speak in English, Hindi, Mewari or Odia">🎤</button>
+        <input type="text" id="chat-inp" class="chat-inp" placeholder="Ask in English, Hindi, Mewari, Odia...">
+        <button type="button" class="send-btn" id="send-chat-btn">Send</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: SUPERVISOR / COLLABORATION CENTRE & REPORT / LAKEHOUSE CANVAS -->
+  <section class="canvas-shell" aria-label="Supervisor & Knowledge Base Canvas">
+    <div class="canvas-tabs">
+      <button type="button" class="c-tab active" data-tab="citations">1 · Line-Cited SOP &amp; DRONA Memory</button>
+      <button type="button" class="c-tab" data-tab="report">2 · Branded A4 Field Report &amp; Live Email</button>
+      <button type="button" class="c-tab" data-tab="flywheel">3 · BigQuery + Agentic RAG Flywheel (<span id="drona-total-count">4</span> Cards)</button>
+    </div>
+
+    <!-- Pane 1: Citations & DRONA -->
+    <div class="c-pane active" id="pane-citations">
+      <div id="citations-content"></div>
+    </div>
+
+    <!-- Pane 2: Branded A4 Report + Approve & Email -->
+    <div class="c-pane" id="pane-report">
+      <div class="report-toolbar">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label for="report-email-inp" style="font-weight:700;font-size:12.5px;color:var(--v-navy);">Supervisor Email:</label>
+          <input type="email" id="report-email-inp" value="amandeepsinghs@google.com" style="border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-family:var(--mono);font-size:12.5px;width:255px;">
+          <button type="button" class="top-btn" id="generate-report-btn" style="background:#FFF;color:var(--v-navy);border-color:var(--border);">↻ Refresh Draft</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="approve-btn" id="approve-send-btn">✓ Approve &amp; Email Report Live</button>
+          <button type="button" class="top-btn" id="print-report-btn" style="background:var(--v-navy);color:#FFF;">🖨️ Print A4 PDF</button>
+        </div>
+      </div>
+      <div class="email-toast" id="email-toast"></div>
+      <iframe id="report-preview-iframe" title="Vedanta Branded A4 Field Report" style="width:100%;height:610px;border:1px solid var(--border);border-radius:10px;background:#F4F6FA;"></iframe>
+    </div>
+
+    <!-- Pane 3: Live BigQuery + Agentic RAG Flywheel Ledger -->
+    <div class="c-pane" id="pane-flywheel">
+      <div class="evidence-card drona">
+        <div style="font-family:var(--mono);font-size:11px;font-weight:700;color:var(--g-blue);">CLOSED-LOOP INSTITUTIONAL MEMORY FLYWHEEL · GCP PROJECT v-si-516005</div>
+        <h3 style="margin:5px 0 6px;color:var(--v-navy);">Every Approved Field Report Automatically Indexes Back into <code>vedanta_gold_kb.verified_interventions</code></h3>
+        <p style="margin:0;font-size:13px;color:var(--muted);">When veterans retire or third-party O&amp;M contractors rotate across <code>VEDL</code>, <code>VAML</code>, <code>TSPL</code>, <code>MEL</code>, and <code>VISL</code>, their resolved fixes remain permanently searchable by every operator on the next shift.</p>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;">
+        <thead>
+          <tr style="background:var(--sunk);text-align:left;">
+            <th style="padding:9px 10px;">Ingested Timestamp</th>
+            <th style="padding:9px 10px;">New DRONA Card</th>
+            <th style="padding:9px 10px;">Source Report</th>
+            <th style="padding:9px 10px;">Operating Site</th>
+            <th style="padding:9px 10px;">Dispatched Recipient</th>
+          </tr>
+        </thead>
+        <tbody id="flywheel-ledger-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<script src="/app/static/vsi_app.js"></script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "LanguageOption": {
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "liveVoice": {
+          "default": true,
+          "description": "True if Gemini Live speaks it natively; False = text or Hindi-voice approximation",
+          "title": "Livevoice",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "label"
+      ],
+      "title": "LanguageOption",
+      "type": "object"
+    },
+    "PersonaSummary": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "segment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Segment"
+        },
+        "languages": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Languages",
+          "type": "array"
+        },
+        "connectivityZone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connectivityzone"
+        },
+        "vsiModalities": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Vsimodalities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "PersonaSummary",
+      "type": "object"
+    },
+    "SceneSummary": {
+      "properties": {
+        "sceneId": {
+          "title": "Sceneid",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "site": {
+          "title": "Site",
+          "type": "string"
+        },
+        "domain": {
+          "title": "Domain",
+          "type": "string"
+        },
+        "personaId": {
+          "title": "Personaid",
+          "type": "string"
+        },
+        "photoUrl": {
+          "title": "Photourl",
+          "type": "string"
+        },
+        "reportCode": {
+          "title": "Reportcode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sceneId",
+        "title",
+        "site",
+        "domain",
+        "personaId",
+        "photoUrl",
+        "reportCode"
+      ],
+      "title": "SceneSummary",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "version": {
+      "title": "Version",
+      "type": "string"
+    },
+    "dataSource": {
+      "enum": [
+        "seed-placeholder",
+        "generated",
+        "live"
+      ],
+      "title": "Datasource",
+      "type": "string"
+    },
+    "personas": {
+      "items": {
+        "$ref": "#/$defs/PersonaSummary"
+      },
+      "title": "Personas",
+      "type": "array"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/SceneSummary"
+      },
+      "title": "Scenes",
+      "type": "array"
+    },
+    "languages": {
+      "items": {
+        "$ref": "#/$defs/LanguageOption"
+      },
+      "title": "Languages",
+      "type": "array"
+    }
+  },
+  "required": [
+    "version",
+    "dataSource",
+    "personas",
+    "scenes",
+    "languages"
+  ],
+  "title": "Bootstrap",
+  "type": "object"
+}

@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "woId": {
+      "title": "Woid",
+      "type": "string"
+    },
+    "assetId": {
+      "title": "Assetid",
+      "type": "string"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "openedAt": {
+      "title": "Openedat",
+      "type": "string"
+    },
+    "closedAt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Closedat"
+    },
+    "faultCode": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Faultcode"
+    },
+    "notification": {
+      "title": "Notification",
+      "type": "string"
+    },
+    "partsUsed": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Partsused",
+      "type": "array"
+    },
+    "downtimeHours": {
+      "default": 0.0,
+      "title": "Downtimehours",
+      "type": "number"
+    },
+    "technicianId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Technicianid"
+    },
+    "status": {
+      "enum": [
+        "open",
+        "in_progress",
+        "closed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "woId",
+    "assetId",
+    "siteId",
+    "openedAt",
+    "notification",
+    "status",
+    "prov"
+  ],
+  "title": "WorkOrder",
+  "type": "object"
+}

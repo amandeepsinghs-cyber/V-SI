@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "assetId": {
+      "title": "Assetid",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    },
+    "signal": {
+      "title": "Signal",
+      "type": "string"
+    },
+    "value": {
+      "title": "Value",
+      "type": "number"
+    },
+    "unit": {
+      "title": "Unit",
+      "type": "string"
+    },
+    "quality": {
+      "default": "good",
+      "enum": [
+        "good",
+        "suspect",
+        "bad"
+      ],
+      "title": "Quality",
+      "type": "string"
+    }
+  },
+  "required": [
+    "assetId",
+    "ts",
+    "signal",
+    "value",
+    "unit"
+  ],
+  "title": "TelemetryPoint",
+  "type": "object"
+}

@@ -1,0 +1,546 @@
+"""V-SI v2 API: multimodal connected-worker demos (D1 conveyor sound · D2 stope ground safety).
+
+GET  /api/v2/demos                      demo launcher (+ sample media)
+GET  /api/v2/assets/{assetId}           machine card: identity, components, diagram, live signals, SOP, past fixes, parts
+GET  /api/v2/sops/{sopId}               SOP document (verified lines) for the document viewer
+POST /api/v2/analyze                    capture (video/audio/photo, base64 or sample ref) + question -> Gemini 4 Argon finding
+POST /api/v2/requests                   "Send" -> request for approval
+GET  /api/v2/requests                   list
+POST /api/v2/requests/{id}/decision     approve / reject (boss)
+GET  /api/v2/requests/stream            SSE: live request status for worker + boss
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import datetime as dt
+import hashlib
+import json
+import math
+import os
+import time
+import uuid
+from collections import defaultdict, deque
+from functools import lru_cache
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from app.config import settings
+from app.v2 import genai
+
+V2 = settings.knowledge_dir / "v2"
+router = APIRouter(prefix="/api/v2", tags=["v2"])
+
+
+# --------------------------------------------------------------------------- data
+@lru_cache
+def kb() -> dict:
+    assets = json.loads((V2 / "assets" / "assets_v2.json").read_text(encoding="utf-8"))
+    sops = {}
+    for p in sorted((V2 / "sops").glob("VSI-*.json")):
+        d = json.loads(p.read_text(encoding="utf-8"))
+        sops[d["sopId"]] = d
+    parts = [json.loads(x) for x in (V2 / "assets" / "parts.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    drona = json.loads((V2 / "memory" / "drona_v2.json").read_text(encoding="utf-8"))
+    demos = json.loads((V2 / "demos" / "demos.json").read_text(encoding="utf-8"))
+    mf = V2 / "media" / "media_manifest.json"  # re-read on each call so new clips appear without restart
+    media = json.loads(mf.read_text(encoding="utf-8")) if mf.exists() else []
+    if isinstance(media, dict):
+        media = media.get("clips") or media.get("media") or []
+    return {"assets": {a["assetId"]: a for a in assets}, "sops": sops, "parts": {p["materialCode"]: p for p in parts},
+            "drona": drona, "demos": demos["demos"], "routes": {r["demo"]: r for r in demos["routes"]}, "_media": media}
+
+
+def media() -> list[dict]:
+    mf = V2 / "media" / "media_manifest.json"
+    if not mf.exists():
+        return []
+    m = json.loads(mf.read_text(encoding="utf-8"))
+    return m if isinstance(m, list) else (m.get("clips") or m.get("media") or [])
+
+
+def available() -> bool:
+    return (V2 / "assets" / "assets_v2.json").exists() and (V2 / "demos" / "demos.json").exists()
+
+
+@lru_cache
+def commercial() -> dict[str, list[dict]]:
+    """D5 records (synthetic SAP-style): vendors, contracts, POs, SES/GRN, challans, wage registers, processed-invoice register."""
+    out = {}
+    for name in ("vendors", "contracts", "purchase_orders", "service_entry_sheets", "pf_esi_challans", "wage_registers",
+                 "processed_invoice_register", "approval_matrix", "invoices"):
+        f = V2 / "commercial" / f"{name}.jsonl"
+        out[name] = [{k: (json.loads(v) if isinstance(v, str) and v[:1] in "[{" else v) for k, v in json.loads(x).items() if k != "prov"}
+                     for x in f.read_text(encoding="utf-8").splitlines() if x.strip()] if f.exists() else []
+    return out
+
+
+def _clean_title(t: str) -> str:
+    """Model-written titles sometimes repeat 'Vedanta SOP <ID>:'. Strip that for display."""
+    import re
+    return re.sub(r"^(Vedanta\s+)?SOP\s+[A-Z0-9-]+\s*[:\-–]\s*", "", t).strip()
+
+
+def citable_lines(sop: dict) -> list[dict]:
+    # Only safety-verified SOPs are citable; unreviewed drafts are shown as "draft" but not cited.
+    return sop["lines"] if sop.get("reviewStatus") == "verified" else []
+
+
+def signals(asset: dict, fault: bool) -> list[dict]:
+    t = dt.datetime.now(dt.timezone.utc)
+    out = []
+    for s in asset["signals"]:
+        wobble = 0.0 if s["unit"] in ("V", "bool", "count", "INR") else math.sin(t.timestamp() / 7 + len(s["signal"])) * 0.02 * (s["max"] - s["min"])
+        v = s["normal"] + wobble
+        if fault:
+            bump = {"motor_current": 45, "tail_bearing_vibration": 4.6, "tail_bearing_temp": 14, "convergence_mm": 3.8,
+                    "microseismic_rate": 1.9, "locks_applied": -1, "free_time_remaining": -150, "demurrage_accrued": 18000}.get(s["signal"], 0)
+            v += bump
+        if s["unit"] in ("count", "bool"):
+            v = round(v)
+        out.append({**s, "value": round(v, 2), "alert": bool(fault and s["signal"] in (
+            "motor_current", "tail_bearing_vibration", "convergence_mm", "microseismic_rate", "locks_applied", "free_time_remaining"))})
+    return out
+
+
+_FAULT_STATE: dict[str, bool] = {}
+
+
+def asset_card(asset_id: str) -> dict:
+    k = kb()
+    a = k["assets"].get(asset_id)
+    if not a:
+        raise HTTPException(404, f"unknown asset {asset_id}")
+    sop_id = next((d["sopId"] for d in k["demos"] if d.get("assetId") == asset_id), None)
+    sop = k["sops"].get(sop_id) if sop_id else None
+    return {
+        **{key: a[key] for key in ("assetId", "name", "assetClass", "demo", "site", "zone", "oem", "model", "serialNumber", "qr",
+                                   "installed", "lastService", "criticality", "openWorkOrders", "components")},
+        "geotech": a.get("geotech"),
+        "diagramUrl": f"/kb2/diagrams/{a['diagram']}",
+        "signals": signals(a, _FAULT_STATE.get(asset_id, False)),
+        "sop": {"sopId": sop["sopId"], "title": _clean_title(sop["title"]), "reviewStatus": sop.get("reviewStatus", "unreviewed")} if sop else None,
+        "pastFixes": [d for d in k["drona"] if d["assetId"] == asset_id],
+        "parts": [k["parts"][c["partCode"]] for c in a["components"] if c.get("partCode") in k["parts"]],
+    }
+
+
+# --------------------------------------------------------------------------- endpoints
+def _usable(m: dict) -> bool:
+    """Only clips that passed the realism QA (realism >= 3 and condition detected) are offered in the app."""
+    if "usable" in m:
+        return bool(m["usable"])
+    qa = m.get("qa") or {}
+    return (qa.get("realism") or 0) >= 3 and bool(qa.get("detected"))
+
+
+@router.get("/demos")
+def demos() -> dict:
+    k = kb()
+    out = []
+    for d in k["demos"]:
+        if d["demoId"] == "D5":  # documents, not clips: the rendered synthetic invoices (ground truth is never sent to the client)
+            com = commercial()
+            ven = {v["vendorId"]: v["name"].replace(" (synthetic)", "") for v in com["vendors"]}
+            clips = [{"id": i["invoiceId"], "label": f"{i['invoiceNo']} · {ven.get(i['vendorId'], '')[:22]}", "condition": None, "kind": "document",
+                      "videoUrl": None, "imageUrl": f"/kb2/commercial/{i['image']}", "posterUrl": f"/kb2/commercial/{i['image']}"}
+                     for i in com["invoices"]]
+            out.append({**d, "assetName": "Contractor invoices · 3-way match + statutory", "samples": clips})
+            continue
+        clips = [{"id": m["id"], "label": m.get("expected", {}).get("finding") or m["id"],
+                  "condition": m.get("expected", {}).get("condition"),
+                  "videoUrl": f"/kb2/media/{Path(m['file']).name}" if m.get("file") else None,
+                  "posterUrl": f"/kb2/media/{Path(m['poster']).name}" if m.get("poster") else None}
+                 for m in media() if m.get("useCase") == d["demoId"] and _usable(m)]
+        asset_name = k["assets"][d["assetId"]]["name"] if d.get("assetId") in k["assets"] else "Anything you point at"
+        out.append({**d, "assetName": asset_name, "samples": clips})
+    return {"demos": out, "modelAnalyze": genai.ANALYZE_MODEL, "frameModel": genai.FRAME_MODEL,
+            "accessRequired": bool(ACCESS_CODE)}
+
+
+@router.get("/assets/{asset_id}")
+def get_asset(asset_id: str) -> dict:
+    return asset_card(asset_id)
+
+
+@router.get("/sops/{sop_id}")
+def get_sop(sop_id: str) -> dict:
+    sop = kb()["sops"].get(sop_id)
+    if not sop:
+        raise HTTPException(404, "unknown SOP")
+    return {"sopId": sop["sopId"], "title": _clean_title(sop["title"]), "reviewStatus": sop.get("reviewStatus", "unreviewed"),
+            "criticalRisks": sop.get("criticalRisks", []), "lines": sop["lines"]}
+
+
+class MediaIn(BaseModel):
+    mimeType: str
+    data: str = Field(description="base64")
+
+
+class AnalyzeIn(BaseModel):
+    demoId: str | None = None
+    text: str = ""
+    lang: str = "auto"
+    media: list[MediaIn] = []
+    sampleId: str | None = None
+
+
+SYSTEM = (
+    "You are V-SI (Vedanta Super Intelligence), a connected-worker copilot for Hindustan Zinc / Vedanta. A field worker shows you "
+    "video, sound and/or photos and asks a question in any language. 1) Identify which asset and component it is (only from the "
+    "candidate assets given). 2) Decide if the condition is normal or a fault/unsafe, using what you SEE and HEAR. Be precise and "
+    "honest: if evidence is insufficient say condition='uncertain' and ask for a better capture. 3) Ground the decision ONLY in the "
+    "SOP lines provided (cite their exact lineIds) and the past fixes (DRONA) provided. 4) Recommend the action and offer to send a "
+    "request. Never invent SOP clauses, part codes or assets. Safety first: never tell a worker to touch moving parts, remove guards "
+    "or enter unsupported ground. Reply to the worker (spokenReply) in the SAME language they used (Hindi/Hinglish if they wrote "
+    "Hindi in Latin script), max 3 short sentences. REAL-WORLD SCENES: the worker may show anything (an office desk, a spilled drink, a "
+    "trailing cable, a walkway). If it is not one of the candidate assets, set assetId=null, describe what/where it is in 'area', and still "
+    "judge hazards using the general hazard SOP lines. Point out the specific hazard you actually see (e.g. liquid next to a laptop or socket), "
+    "explain why it matters, and give the immediate safe action. If you see no hazard, say so plainly (condition='normal'). "
+    "CALIBRATION (important): condition='unsafe' ONLY when a hazard is actually present right now (liquid already spilled near "
+    "electrics, a cable lying across a walkway, damaged insulation, a blocked exit, a missing lock, fresh spalling). If the scene is tidy "
+    "and only a hypothetical risk exists (e.g. a lidded cup on a desk, cables neatly in a tray), set condition='normal', action.type='none', "
+    "and you may add ONE optional good-practice tip as the only step. Use 'fault' for equipment defects. Cite at most 3 SOP lines: the most "
+    "specific ones for what you actually see. Action type by situation: machine defect -> maintenance_request; unsafe ground -> "
+    "ground_support_request; defective wagon in a rake -> sick_wagon_request; wrong isolation / missing lock -> stop_work; other hazards -> hazard_report."
+)
+
+SCHEMA = (
+    'Return ONLY JSON: {"assetId": str|null, "area": str, "assetConfidence": number, "identifiedBy": [str], "componentId": str|null, '
+    '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str, "seen": [str], "heard": [str], "confidence": number, '
+    '"sopLineIds": [str], "dronaId": str|null, "action": {"type": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"|"none", '
+    '"title": str, "partCodes": [str], "priority": "P1"|"P2"|"P3", "question": str}, "steps": [str], "spokenReply": str, "language": str}'
+)
+
+
+def _context(demo_id: str | None) -> tuple[str, list[str]]:
+    k = kb()
+    if demo_id == "OPEN" or not demo_id:
+        ids = list(k["assets"])  # any known asset may be recognised, but the scene can be anything
+    else:
+        ids = [d["assetId"] for d in k["demos"] if d["demoId"] == demo_id and d.get("assetId")] or list(k["assets"])
+    ctx = {"candidateAssets": [], "sopLines": [], "pastFixes": [], "parts": []}
+    line_ids: list[str] = []
+    # General hazard SOP is always available (real-world scenes: spills, cables, obstructions, PPE ...)
+    hse = k["sops"].get("VSI-HSE-SOP-01")
+    if hse:
+        for ln in citable_lines(hse):
+            ctx["sopLines"].append(f"{ln['lineId']}: {ln['text']}")
+            line_ids.append(ln["lineId"])
+    for aid in ids:
+        a = k["assets"][aid]
+        ctx["candidateAssets"].append({x: a.get(x) for x in ("assetId", "name", "assetClass", "zone", "serialNumber", "components", "geotech")})
+        sop_id = next((d["sopId"] for d in k["demos"] if d.get("assetId") == aid), None)
+        if demo_id == "OPEN" or not demo_id:
+            sop_id = None  # keep the open-scene prompt focused; asset SOPs only when the asset demo is active
+        for ln in citable_lines(k["sops"].get(sop_id, {"lines": []}) if sop_id else {"lines": []}):
+            ctx["sopLines"].append(f"{ln['lineId']}: {ln['text']}")
+            line_ids.append(ln["lineId"])
+        ctx["pastFixes"] += [{x: d[x] for x in ("cardId", "assetId", "componentId", "symptom", "rootCause", "verifiedFix")}
+                             for d in k["drona"] if d["assetId"] == aid]
+        ctx["parts"] += [k["parts"][c["partCode"]] for c in a["components"] if c.get("partCode") in k["parts"]]
+        ctx["liveSignals_" + aid] = [{s["signal"]: s["value"]} for s in signals(a, _FAULT_STATE.get(aid, False))]
+    return json.dumps(ctx, ensure_ascii=False), line_ids
+
+
+_CACHE = V2 / "media" / "_analysis_cache.json"
+
+
+def _cache_get(key: str) -> dict | None:
+    if _CACHE.exists():
+        return json.loads(_CACHE.read_text(encoding="utf-8")).get(key)
+    return None
+
+
+def _cache_put(key: str, val: dict) -> None:
+    data = json.loads(_CACHE.read_text(encoding="utf-8")) if _CACHE.exists() else {}
+    data[key] = val
+    _CACHE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- D5: contractor invoice (document) check
+DOC_SYSTEM = (
+    "You are V-SI, Vedanta's accounts-payable copilot. A billing executive shows you a contractor invoice (photo, scan or PDF) and asks, "
+    "in any language, whether it can go for payment. 1) READ the invoice exactly as printed (do not guess unreadable values; use null). "
+    "2) Compare it with the records provided: contract rate schedule, PO, service entry sheet (SES/GRN accepted quantity), PF/ESI "
+    "challans for the billing month, and the register of invoices already processed. 3) Decide: hold (any rate deviation, billed quantity "
+    "above SES, missing PF/ESI challan for the billing month, or an invoice number already processed) or approve (all checks pass). "
+    "Ground the decision ONLY in the AP SOP lines provided (cite at most 3 exact lineIds). Reply to the worker (spokenReply) in the SAME "
+    "language they used (Hindi/Hinglish if they wrote Hindi in Latin script), max 3 short sentences."
+)
+DOC_SCHEMA = (
+    'Return ONLY JSON: {"extracted": {"invoiceNo": str|null, "vendorName": str|null, "vendorGstin": str|null, "poNo": str|null, '
+    '"item": str|null, "uom": str|null, "qty": number|null, "rateInr": number|null, "taxableInr": number|null, "gstInr": number|null, '
+    '"totalInr": number|null, "period": str|null}, "decision": "approve"|"hold"|"uncertain", "issues": [str], "finding": str, '
+    '"confidence": number, "sopLineIds": [str], "steps": [str], "spokenReply": str, "language": str}'
+)
+
+
+def _num(x) -> float | None:
+    try:
+        return float(str(x).replace(",", "").replace("₹", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def invoice_checks(ex: dict) -> tuple[list[dict], dict | None]:
+    """Deterministic 3-way match + statutory + duplicate checks on the fields V-SI read from the document (the rules engine
+    is authoritative for payment; the model reads and explains)."""
+    com = commercial()
+    po = next((p for p in com["purchase_orders"] if p["poNo"] == (ex.get("poNo") or "").strip()), None)
+    checks: list[dict] = []
+    if not po:
+        return [{"check": "PO found", "expected": "a valid open PO", "found": ex.get("poNo") or "not readable", "ok": False}], None
+    con = next((c for c in com["contracts"] if c["contractId"] == po["contractId"]), {})
+    ses = next((g for g in com["service_entry_sheets"] if g["poNo"] == po["poNo"]), None)
+    rate_c = next((r["rateInr"] for r in con.get("rateSchedule", []) if r["item"] == po["item"]), po["rateInr"])
+    rate, qty = _num(ex.get("rateInr")), _num(ex.get("qty"))
+    period = (ex.get("period") or "").strip()
+    chal = next((c for c in com["pf_esi_challans"] if c["vendorId"] == po["vendorId"] and c["month"] == period), None)
+    dup = next((r for r in com["processed_invoice_register"] if r["invoiceNo"] == (ex.get("invoiceNo") or "").strip()), None)
+    checks.append({"check": "Rate vs contract", "expected": f"₹{rate_c:,}/{po['uom']}", "found": f"₹{rate:,.0f}" if rate is not None else "not readable",
+                   "ok": rate is not None and abs(rate - rate_c) < 0.5})
+    if ses:
+        checks.append({"check": "Quantity vs SES/GRN", "expected": f"≤ {ses['qtyAccepted']} {po['uom']} ({ses['grnNo']})",
+                       "found": f"{qty:g}" if qty is not None else "not readable", "ok": qty is not None and qty <= ses["qtyAccepted"]})
+    if con.get("statutory", {}).get("pfEsiChallanRequired"):
+        checks.append({"check": f"PF/ESI challan · {period or '?'}", "expected": "submitted", "found": (chal or {}).get("pfChallanNo") or "missing",
+                       "ok": bool(chal and chal.get("submitted"))})
+    checks.append({"check": "Not already processed", "expected": "new invoice number", "found": f"paid {dup['period']}" if dup else "new",
+                   "ok": dup is None})
+    return checks, po
+
+
+def analyze_invoice(req: AnalyzeIn) -> dict:
+    k, com = kb(), commercial()
+    exclude = None
+    if req.sampleId:
+        inv = next((i for i in com["invoices"] if i["invoiceId"] == req.sampleId), None)
+        if not inv:
+            raise HTTPException(404, "unknown invoice")
+        exclude = inv["invoiceId"]
+        media_items = [MediaIn(mimeType="image/png", data=base64.b64encode((V2 / "commercial" / inv["image"]).read_bytes()).decode())]
+    else:
+        media_items = list(req.media)
+    if not media_items:
+        raise HTTPException(400, "Show V-SI the invoice: take a photo, upload a scan, or pick a sample invoice.")
+    sop = k["sops"].get("VSI-AP-SOP-01", {"lines": []})
+    lines = citable_lines(sop)
+    records = {x: com[x] for x in ("vendors", "contracts", "purchase_orders", "service_entry_sheets", "pf_esi_challans",
+                                   "processed_invoice_register", "approval_matrix")}
+    records["invoicesInQueue"] = [{"invoiceNo": i["invoiceNo"], "vendorId": i["vendorId"], "poNo": i["poNo"]}
+                                  for i in com["invoices"] if i["invoiceId"] != exclude]  # never the ground truth
+    parts = [{"inlineData": {"mimeType": m.mimeType, "data": m.data}} for m in media_items]
+    question = req.text or "Can this invoice go for payment?"
+    ctx = {"sopLines": [f"{ln['lineId']}: {ln['text']}" for ln in lines], "records": records}
+    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nRecords:\n{json.dumps(ctx, ensure_ascii=False)}\n\n{DOC_SCHEMA}"})
+    started = dt.datetime.now(dt.timezone.utc)
+    try:
+        out = genai.generate_json(parts, DOC_SYSTEM, model=genai.ANALYZE_MODEL)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"analysis unavailable: {e}") from e
+    ex = out.get("extracted") or {}
+    checks, po = invoice_checks(ex)
+    hold = not all(c["ok"] for c in checks)
+    model_hold = out.get("decision") == "hold"
+    line_ids = {ln["lineId"] for ln in lines}
+    out["sopLineIds"] = [x for x in out.get("sopLineIds", []) if x in line_ids][:3]
+    by_id = {ln["lineId"]: ln for ln in lines}
+    out["citations"] = [{"sopId": "VSI-AP-SOP-01", "lineId": x, "n": by_id[x]["n"], "text": by_id[x]["text"]} for x in out["sopLineIds"]]
+    total = _num(ex.get("totalInr")) or 0
+    band = next((m for m in com["approval_matrix"] if m["maxInr"] is None or total <= m["maxInr"]), None)
+    failed = [c["check"] for c in checks if not c["ok"]]
+    out.update({
+        "invoice": {"extracted": ex, "checks": checks, "poNo": po["poNo"] if po else None, "approverBand": band},
+        "assetId": None, "componentId": None, "area": f"Invoice {ex.get('invoiceNo') or ''}".strip(), "assetConfidence": 0,
+        "identifiedBy": ["document"], "condition": "fault" if hold else "normal", "seen": [], "heard": [], "dronaId": None,
+        "drona": None, "parts": [], "hotspot": None, "rulesAgree": hold == model_hold,
+        "action": {"type": "invoice_hold" if hold else "invoice_approve", "partCodes": [], "priority": "P2" if hold else "P3",
+                   "title": (f"Hold invoice {ex.get('invoiceNo') or ''}: {', '.join(failed)}" if hold else f"Approve invoice {ex.get('invoiceNo') or ''} for payment").strip(),
+                   "question": "Put this invoice on hold and notify AP?" if hold else f"Send for payment approval{(' to ' + band['approver']) if band else ''}?"},
+    })
+    if out["rulesAgree"] is False:  # be transparent: the rules engine decides, the model's narrative is replaced
+        out["finding"] = ("Rules check failed: " + "; ".join(failed)) if hold else "All rule checks passed (rate, quantity, PF/ESI, duplicate)."
+        out["spokenReply"] = out["finding"]
+    out["steps"] = (out.get("steps") or [])[:5]
+    out["model"], out["source"] = genai.ANALYZE_MODEL, "live"
+    out["input"] = "sample-document" if req.sampleId else "live-capture"
+    out["latencyMs"] = int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000)
+    return out
+
+
+# --------------------------------------------------------------------------- public-link safeguards (EX.6)
+ACCESS_CODE = os.environ.get("VSI_ACCESS_CODE", "").strip()
+RATE_MAX = int(os.environ.get("VSI_RATE_PER_10MIN", "30"))
+_HITS: dict[str, deque] = defaultdict(deque)
+
+
+def _guard(request: Request) -> None:
+    """Optional shared access code + simple per-IP sliding-window rate limit on the paid model call."""
+    if ACCESS_CODE and request.headers.get("x-vsi-code", "").strip() != ACCESS_CODE:
+        raise HTTPException(401, "access code required")
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    now = time.monotonic()
+    q = _HITS[ip]
+    while q and now - q[0] > 600:
+        q.popleft()
+    if len(q) >= RATE_MAX:
+        raise HTTPException(429, "Too many checks from this device. Please wait a few minutes.")
+    q.append(now)
+
+
+@router.post("/analyze")
+def analyze(req: AnalyzeIn, request: Request) -> dict:
+    _guard(request)
+    if req.demoId == "D5":
+        return analyze_invoice(req)
+    k = kb()
+    parts: list[dict] = []
+    media_items = list(req.media)
+    cache_key = None
+    if req.sampleId:
+        m = next((x for x in media() if x["id"] == req.sampleId), None)
+        if not m:
+            raise HTTPException(404, "unknown sample")
+        path = V2 / "media" / Path(m["file"]).name
+        media_items = [MediaIn(mimeType="video/mp4", data=base64.b64encode(path.read_bytes()).decode())]
+        cache_key = hashlib.sha1(f"{req.sampleId}|{req.text}|{req.lang}".encode()).hexdigest()
+    for mi in media_items:
+        parts.append({"inlineData": {"mimeType": mi.mimeType, "data": mi.data}})
+    question = req.text or "What is this and is it OK? What should I do?"
+    ctx, line_ids = _context(req.demoId)
+    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nV-SI knowledge context:\n{ctx}\n\n{SCHEMA}"})
+
+    started = dt.datetime.now(dt.timezone.utc)
+    source = "live"
+    model = genai.ANALYZE_MODEL
+    try:
+        only_images = media_items and all(m.mimeType.startswith("image/") for m in media_items)
+        model = genai.FRAME_MODEL if (req.demoId == "OPEN" and only_images) else genai.ANALYZE_MODEL
+        out = genai.generate_json(parts, SYSTEM, model=model)
+        if cache_key:
+            _cache_put(cache_key, out)
+    except Exception as e:  # noqa: BLE001
+        cached = _cache_get(cache_key) if cache_key else None
+        if not cached:
+            raise HTTPException(503, f"analysis unavailable: {e}") from e
+        out, source = cached, "cached-sample"
+
+    # Validate & enrich: only real assets, components, verified SOP lines, known parts.
+    asset = k["assets"].get(out.get("assetId") or "")
+    comp_ids = {c["id"] for c in asset["components"]} if asset else set()
+    out["componentId"] = out.get("componentId") if out.get("componentId") in comp_ids else None
+    out["sopLineIds"] = [x for x in out.get("sopLineIds", []) if x in line_ids][:3]
+    action = out.get("action") or {}
+    action["partCodes"] = [p for p in action.get("partCodes", []) if p in k["parts"]]
+    out["action"] = action
+    lines_by_id = {ln["lineId"]: (sid, ln) for sid, s in k["sops"].items() for ln in s["lines"]}
+    out["citations"] = [{"sopId": lines_by_id[x][0], "lineId": x, "n": lines_by_id[x][1]["n"], "text": lines_by_id[x][1]["text"]}
+                        for x in out["sopLineIds"]]
+    out["drona"] = next((d for d in k["drona"] if d["cardId"] == out.get("dronaId")), None)
+    out["parts"] = [k["parts"][p] for p in action["partCodes"]]
+    if asset:
+        component = next((c for c in asset["components"] if c["id"] == out["componentId"]), None)
+        out["hotspot"] = component["hotspot"] if component else None
+        _FAULT_STATE[asset["assetId"]] = out.get("condition") in ("fault", "unsafe")
+    out["model"] = model if source == "live" else genai.ANALYZE_MODEL
+    out["source"] = source
+    out["input"] = "ai-sample" if req.sampleId else ("live-capture" if req.media else "text")
+    out["latencyMs"] = int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000)
+    return out
+
+
+# --------------------------------------------------------------------------- requests & approvals (real time)
+REQUESTS: dict[str, dict] = {}
+_SUBSCRIBERS: list[asyncio.Queue] = []
+
+
+class RequestIn(BaseModel):
+    demoId: str
+    assetId: str
+    componentId: str | None = None
+    title: str
+    finding: str
+    priority: str = "P2"
+    partCodes: list[str] = []
+    sopLineIds: list[str] = []
+    actionType: str | None = None
+    evidence: str | None = None
+    requestedBy: str = ""
+
+
+class DecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    by: str = "Supervisor"
+    note: str = ""
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _publish(event: dict) -> None:
+    for q in list(_SUBSCRIBERS):
+        q.put_nowait(event)
+
+
+@router.post("/requests")
+def create_request(r: RequestIn) -> dict:
+    route = kb()["routes"].get(r.demoId, {})
+    rid = f"REQ-{uuid.uuid4().hex[:6].upper()}"
+    done = (route.get("doneLabelByAction") or {}).get(r.actionType or "") or route.get("doneLabel") or "next step started"
+    persona = next((f"{d['personaId']} · {d['persona']}" for d in kb()["demos"] if d["demoId"] == r.demoId), "Field worker")
+    by = r.requestedBy or persona
+    rec = {**r.model_dump(), "requestedBy": by, "requestId": rid, "status": "pending_approval", "approver": route.get("approverRole"),
+           "next": route.get("next"), "doneLabel": done, "createdAt": _now(), "timeline": [{"at": _now(), "status": "pending_approval", "by": by}]}
+    REQUESTS[rid] = rec
+    _publish({"type": "request", "request": rec})
+    return rec
+
+
+@router.get("/requests")
+def list_requests() -> list[dict]:
+    return sorted(REQUESTS.values(), key=lambda x: x["createdAt"], reverse=True)
+
+
+@router.post("/requests/{rid}/decision")
+async def decide(rid: str, d: DecisionIn) -> dict:
+    rec = REQUESTS.get(rid)
+    if not rec:
+        raise HTTPException(404, "unknown request")
+    rec["status"] = "approved" if d.decision == "approve" else "rejected"
+    rec["timeline"].append({"at": _now(), "status": rec["status"], "by": d.by, "note": d.note})
+    _publish({"type": "request", "request": rec})
+    if rec["status"] == "approved":
+        async def follow_up() -> None:  # next step in the chain (permit / crew) appears automatically
+            await asyncio.sleep(3)
+            nxt = "next_step"  # generic: label comes from the demo route (doneLabel), e.g. e-PTW issued / crew dispatched
+            rec["status"] = nxt
+            rec["timeline"].append({"at": _now(), "status": nxt, "by": rec.get("next") or "System"})
+            _publish({"type": "request", "request": rec})
+        asyncio.create_task(follow_up())
+    return rec
+
+
+@router.get("/requests/stream")
+async def stream() -> StreamingResponse:
+    q: asyncio.Queue = asyncio.Queue()
+    _SUBSCRIBERS.append(q)
+
+    async def gen():
+        try:
+            yield f"data: {json.dumps({'type': 'hello', 'requests': list_requests()})}\n\n"
+            while True:
+                try:
+                    ev = await asyncio.wait_for(q.get(), timeout=15)
+                    yield f"data: {json.dumps(ev)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            _SUBSCRIBERS.remove(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})

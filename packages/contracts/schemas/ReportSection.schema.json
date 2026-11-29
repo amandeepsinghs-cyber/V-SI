@@ -1,0 +1,33 @@
+{
+  "properties": {
+    "heading": {
+      "title": "Heading",
+      "type": "string"
+    },
+    "body": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Body"
+    },
+    "items": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Items",
+      "type": "array"
+    }
+  },
+  "required": [
+    "heading"
+  ],
+  "title": "ReportSection",
+  "type": "object"
+}

@@ -1,0 +1,81 @@
+{
+  "properties": {
+    "evalId": {
+      "title": "Evalid",
+      "type": "string"
+    },
+    "personaId": {
+      "title": "Personaid",
+      "type": "string"
+    },
+    "category": {
+      "enum": [
+        "demo_beat",
+        "breadth",
+        "live_data",
+        "fallback"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "question": {
+      "title": "Question",
+      "type": "string"
+    },
+    "lang": {
+      "default": "en",
+      "title": "Lang",
+      "type": "string"
+    },
+    "expectedSopLines": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Expectedsoplines",
+      "type": "array"
+    },
+    "expectedDrona": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expecteddrona"
+    },
+    "expectedTool": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expectedtool"
+    },
+    "mustBeAdvisory": {
+      "default": false,
+      "title": "Mustbeadvisory",
+      "type": "boolean"
+    },
+    "rubric": {
+      "title": "Rubric",
+      "type": "string"
+    }
+  },
+  "required": [
+    "evalId",
+    "personaId",
+    "category",
+    "question",
+    "rubric"
+  ],
+  "title": "EvalItem",
+  "type": "object"
+}

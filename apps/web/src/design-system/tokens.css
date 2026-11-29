@@ -1,0 +1,58 @@
+/*
+ * V-SI design tokens.
+ * Base: Vedanta brand. Logo SVG #005298 / #71B32F; website #0063A8 / #74BF44 / #292727; Plus Jakarta Sans.
+ * Layer: "Deep Ore" superintelligence theme (default) + "Daylight" field theme.
+ * Rule: the gradient appears only on AI-active moments; safety colours are never decorative.
+ */
+:root {
+  --vedanta-blue: #005298;
+  --vedanta-green: #71B32F;
+  --vedanta-ink: #292727;
+
+  --vsi-gradient: linear-gradient(135deg, #005298 0%, #2fd3c6 50%, #71b32f 100%);
+  --vsi-font-ui: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Oriya',
+    'Noto Sans Telugu', system-ui, sans-serif;
+  --vsi-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --vsi-radius-sm: 8px;
+  --vsi-radius-md: 14px;
+  --vsi-radius-lg: 22px;
+  --vsi-touch: 56px; /* glove-friendly minimum */
+  --vsi-mic: 88px;
+  --vsi-motion: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root,
+[data-theme='deep-ore'] {
+  --vsi-bg: #050d18;
+  --vsi-bg-glow: radial-gradient(1200px 600px at 70% -10%, rgba(0, 82, 152, 0.35), transparent 60%);
+  --vsi-surface: #0b1b2e;
+  --vsi-surface-2: #10243b;
+  --vsi-border: rgba(77, 163, 255, 0.2);
+  --vsi-text: #e8f1fb;
+  --vsi-text-2: #9fb3c8;
+  --vsi-brand-blue: #4da3ff;
+  --vsi-brand-green: #8fd14f;
+  --vsi-teal: #2fd3c6;
+  --vsi-on-green: #0a1a2f;
+  --vsi-stop: #ff4d4f;
+  --vsi-caution: #ffb020;
+  --vsi-on-caution: #1a1a1a;
+}
+
+[data-theme='daylight'] {
+  --vsi-bg: #f5f8fc;
+  --vsi-bg-glow: none;
+  --vsi-surface: #ffffff;
+  --vsi-surface-2: #eef3f9;
+  --vsi-border: rgba(0, 82, 152, 0.12);
+  --vsi-text: #292727;
+  --vsi-text-2: #535252;
+  --vsi-brand-blue: #005298;
+  --vsi-brand-green: #3e7d12;
+  --vsi-teal: #0f8f86;
+  --vsi-on-green: #ffffff;
+  --vsi-stop: #d92d20;
+  --vsi-caution: #ffb020;
+  --vsi-on-caution: #1a1a1a;
+}

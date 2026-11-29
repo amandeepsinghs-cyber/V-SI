@@ -1,0 +1,14 @@
+.git
+**/node_modules/
+apps/web/src/
+apps/web/tests/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+docs/ux/screenshots/
+Research/
+narrative_deck/
+knowledge/v2/media/test_fixtures/
+knowledge/v2/media/qa/
+knowledge/v2/media/*.wav
+knowledge/v2/media/*.still.png

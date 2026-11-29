@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "SopLine": {
+      "properties": {
+        "lineId": {
+          "description": "SOPID-L<nn>",
+          "title": "Lineid",
+          "type": "string"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "kind": {
+          "default": "step",
+          "enum": [
+            "heading",
+            "step",
+            "nogo",
+            "note",
+            "definition"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "lineId",
+        "n",
+        "text"
+      ],
+      "title": "SopLine",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "sopId": {
+      "title": "Sopid",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "persona_sop",
+        "standard",
+        "oem_manual",
+        "policy",
+        "micro_lesson"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "business": {
+      "title": "Business",
+      "type": "string"
+    },
+    "personaIds": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Personaids",
+      "type": "array"
+    },
+    "criticalRisks": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Criticalrisks",
+      "type": "array"
+    },
+    "version": {
+      "default": "draft-0.1",
+      "title": "Version",
+      "type": "string"
+    },
+    "reviewStatus": {
+      "default": "unreviewed",
+      "enum": [
+        "unreviewed",
+        "verified",
+        "needs_human"
+      ],
+      "title": "Reviewstatus",
+      "type": "string"
+    },
+    "sections": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Sections",
+      "type": "array"
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/$defs/SopLine"
+      },
+      "title": "Lines",
+      "type": "array"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "sopId",
+    "title",
+    "kind",
+    "business",
+    "personaIds",
+    "lines",
+    "prov"
+  ],
+  "title": "SopDoc",
+  "type": "object"
+}

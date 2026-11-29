@@ -1,0 +1,24 @@
+{
+  "properties": {
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "liveVoice": {
+      "default": true,
+      "description": "True if Gemini Live speaks it natively; False = text or Hindi-voice approximation",
+      "title": "Livevoice",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "code",
+    "label"
+  ],
+  "title": "LanguageOption",
+  "type": "object"
+}

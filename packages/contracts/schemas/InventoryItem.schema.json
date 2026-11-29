@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "Provenance": {
+      "properties": {
+        "dataSource": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "seed-placeholder",
+            "real"
+          ],
+          "title": "Datasource",
+          "type": "string"
+        },
+        "generator": {
+          "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+          "title": "Generator",
+          "type": "string"
+        },
+        "createdAt": {
+          "title": "Createdat",
+          "type": "string"
+        },
+        "draftTier": {
+          "default": true,
+          "title": "Drafttier",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "generator",
+        "createdAt"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "materialCode": {
+      "title": "Materialcode",
+      "type": "string"
+    },
+    "description": {
+      "title": "Description",
+      "type": "string"
+    },
+    "category": {
+      "enum": [
+        "spill_kit",
+        "ppe",
+        "spare",
+        "consumable",
+        "lock_tag"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "binLocation": {
+      "title": "Binlocation",
+      "type": "string"
+    },
+    "onHand": {
+      "title": "Onhand",
+      "type": "integer"
+    },
+    "reorderPoint": {
+      "title": "Reorderpoint",
+      "type": "integer"
+    },
+    "prov": {
+      "$ref": "#/$defs/Provenance"
+    }
+  },
+  "required": [
+    "materialCode",
+    "description",
+    "category",
+    "siteId",
+    "binLocation",
+    "onHand",
+    "reorderPoint",
+    "prov"
+  ],
+  "title": "InventoryItem",
+  "type": "object"
+}

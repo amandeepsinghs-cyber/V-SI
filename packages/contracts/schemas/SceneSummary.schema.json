@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "sceneId": {
+      "title": "Sceneid",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "site": {
+      "title": "Site",
+      "type": "string"
+    },
+    "domain": {
+      "title": "Domain",
+      "type": "string"
+    },
+    "personaId": {
+      "title": "Personaid",
+      "type": "string"
+    },
+    "photoUrl": {
+      "title": "Photourl",
+      "type": "string"
+    },
+    "reportCode": {
+      "title": "Reportcode",
+      "type": "string"
+    }
+  },
+  "required": [
+    "sceneId",
+    "title",
+    "site",
+    "domain",
+    "personaId",
+    "photoUrl",
+    "reportCode"
+  ],
+  "title": "SceneSummary",
+  "type": "object"
+}

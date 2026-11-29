@@ -1,0 +1,282 @@
+{
+  "$defs": {
+    "Detection": {
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "violation",
+            "hazard",
+            "control"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "box": {
+          "description": "x, y, w, h as % of image",
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Box",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "box"
+      ],
+      "title": "Detection",
+      "type": "object"
+    },
+    "DronaCard": {
+      "properties": {
+        "cardId": {
+          "title": "Cardid",
+          "type": "string"
+        },
+        "site": {
+          "title": "Site",
+          "type": "string"
+        },
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "author": {
+          "title": "Author",
+          "type": "string"
+        },
+        "symptom": {
+          "title": "Symptom",
+          "type": "string"
+        },
+        "rootCause": {
+          "title": "Rootcause",
+          "type": "string"
+        },
+        "verifiedFix": {
+          "title": "Verifiedfix",
+          "type": "string"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "vernacular": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Vernacular",
+          "type": "object"
+        }
+      },
+      "required": [
+        "cardId",
+        "site",
+        "asset",
+        "author",
+        "symptom",
+        "rootCause",
+        "verifiedFix",
+        "outcome"
+      ],
+      "title": "DronaCard",
+      "type": "object"
+    },
+    "GuideStep": {
+      "properties": {
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "sopRef": {
+          "description": "e.g. VSF-STD-ENV-04 \u00b7 Lines 16\u201324",
+          "title": "Sopref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "text",
+        "sopRef"
+      ],
+      "title": "GuideStep",
+      "type": "object"
+    },
+    "SceneSummary": {
+      "properties": {
+        "sceneId": {
+          "title": "Sceneid",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "site": {
+          "title": "Site",
+          "type": "string"
+        },
+        "domain": {
+          "title": "Domain",
+          "type": "string"
+        },
+        "personaId": {
+          "title": "Personaid",
+          "type": "string"
+        },
+        "photoUrl": {
+          "title": "Photourl",
+          "type": "string"
+        },
+        "reportCode": {
+          "title": "Reportcode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sceneId",
+        "title",
+        "site",
+        "domain",
+        "personaId",
+        "photoUrl",
+        "reportCode"
+      ],
+      "title": "SceneSummary",
+      "type": "object"
+    },
+    "SopCitation": {
+      "properties": {
+        "sopId": {
+          "title": "Sopid",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "section": {
+          "title": "Section",
+          "type": "string"
+        },
+        "lineRange": {
+          "title": "Linerange",
+          "type": "string"
+        },
+        "quote": {
+          "description": "Exact clause text, the line that is highlighted in the UI",
+          "title": "Quote",
+          "type": "string"
+        },
+        "criticalRisk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Criticalrisk"
+        }
+      },
+      "required": [
+        "sopId",
+        "title",
+        "section",
+        "lineRange",
+        "quote"
+      ],
+      "title": "SopCitation",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "dataSource": {
+      "enum": [
+        "seed-placeholder",
+        "generated",
+        "live"
+      ],
+      "title": "Datasource",
+      "type": "string"
+    },
+    "scene": {
+      "$ref": "#/$defs/SceneSummary"
+    },
+    "verdict": {
+      "enum": [
+        "STOP",
+        "CAUTION",
+        "COMPLIANT"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "severity": {
+      "title": "Severity",
+      "type": "string"
+    },
+    "headline": {
+      "title": "Headline",
+      "type": "string"
+    },
+    "detections": {
+      "items": {
+        "$ref": "#/$defs/Detection"
+      },
+      "title": "Detections",
+      "type": "array"
+    },
+    "citation": {
+      "$ref": "#/$defs/SopCitation"
+    },
+    "drona": {
+      "$ref": "#/$defs/DronaCard"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/GuideStep"
+      },
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dataSource",
+    "scene",
+    "verdict",
+    "severity",
+    "headline",
+    "detections",
+    "citation",
+    "drona",
+    "steps"
+  ],
+  "title": "VisionResult",
+  "type": "object"
+}

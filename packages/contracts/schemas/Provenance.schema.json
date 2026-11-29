@@ -1,0 +1,34 @@
+{
+  "properties": {
+    "dataSource": {
+      "default": "generated",
+      "enum": [
+        "generated",
+        "seed-placeholder",
+        "real"
+      ],
+      "title": "Datasource",
+      "type": "string"
+    },
+    "generator": {
+      "description": "e.g. gemini-flash@<version>, sim_telemetry.py@0.1",
+      "title": "Generator",
+      "type": "string"
+    },
+    "createdAt": {
+      "title": "Createdat",
+      "type": "string"
+    },
+    "draftTier": {
+      "default": true,
+      "title": "Drafttier",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "generator",
+    "createdAt"
+  ],
+  "title": "Provenance",
+  "type": "object"
+}

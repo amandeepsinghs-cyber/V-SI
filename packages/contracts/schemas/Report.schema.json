@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "ReportSection": {
+      "properties": {
+        "heading": {
+          "title": "Heading",
+          "type": "string"
+        },
+        "body": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body"
+        },
+        "items": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "heading"
+      ],
+      "title": "ReportSection",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "dataSource": {
+      "enum": [
+        "seed-placeholder",
+        "generated",
+        "live"
+      ],
+      "title": "Datasource",
+      "type": "string"
+    },
+    "reportId": {
+      "title": "Reportid",
+      "type": "string"
+    },
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "sceneId": {
+      "title": "Sceneid",
+      "type": "string"
+    },
+    "site": {
+      "title": "Site",
+      "type": "string"
+    },
+    "personaId": {
+      "title": "Personaid",
+      "type": "string"
+    },
+    "createdAt": {
+      "title": "Createdat",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "pending_approval",
+        "sent",
+        "sent_dry_run"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "recipient": {
+      "title": "Recipient",
+      "type": "string"
+    },
+    "severity": {
+      "title": "Severity",
+      "type": "string"
+    },
+    "photoUrl": {
+      "title": "Photourl",
+      "type": "string"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/$defs/ReportSection"
+      },
+      "title": "Sections",
+      "type": "array"
+    }
+  },
+  "required": [
+    "dataSource",
+    "reportId",
+    "code",
+    "title",
+    "sceneId",
+    "site",
+    "personaId",
+    "createdAt",
+    "status",
+    "recipient",
+    "severity",
+    "photoUrl",
+    "sections"
+  ],
+  "title": "Report",
+  "type": "object"
+}

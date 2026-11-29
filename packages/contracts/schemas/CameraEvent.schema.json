@@ -1,0 +1,63 @@
+{
+  "properties": {
+    "eventId": {
+      "title": "Eventid",
+      "type": "string"
+    },
+    "cameraId": {
+      "title": "Cameraid",
+      "type": "string"
+    },
+    "siteId": {
+      "title": "Siteid",
+      "type": "string"
+    },
+    "zone": {
+      "title": "Zone",
+      "type": "string"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "string"
+    },
+    "detection": {
+      "title": "Detection",
+      "type": "string"
+    },
+    "confidence": {
+      "title": "Confidence",
+      "type": "number"
+    },
+    "frameRef": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Frameref"
+    },
+    "personaIds": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Personaids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "eventId",
+    "cameraId",
+    "siteId",
+    "zone",
+    "ts",
+    "detection",
+    "confidence"
+  ],
+  "title": "CameraEvent",
+  "type": "object"
+}
