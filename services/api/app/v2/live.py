@@ -52,6 +52,7 @@ def system_instruction(demo_id: str | None) -> str:
         if s:
             lines += [f"{sid} line {ln['n']}: {ln['text']}" for ln in v2.citable_lines(s)]
     asset = k["assets"].get(demo.get("assetId")) if demo and demo.get("assetId") else None
+    approver = (k["routes"].get(demo_id or "OPEN") or {}).get("approverRole") or "the area supervisor"
     asset_txt = (f"Machine in front of the worker: {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
                  f"Components: {', '.join(c['name'] for c in asset['components'])}.") if asset else "The worker may point the camera at anything on site."
     return (
@@ -60,8 +61,13 @@ def system_instruction(demo_id: str | None) -> str:
         "calm and clear. You may see camera frames: describe only what is actually visible; if unsure, ask for a closer or steadier view. "
         "Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter unsupported ground; when there is danger, "
         "say stop first. Ground every instruction in the verified SOP lines below and mention the line number (e.g. 'SOP line 12'); never invent "
-        "SOP clauses, part numbers or approvals. To raise a maintenance or hazard request the worker taps 'Send request' in the app after a check; "
-        f"you can remind them. {asset_txt}\n\nSafety-verified SOP lines:\n" + "\n".join(lines[:140])
+        "SOP clauses, part numbers or approvals. "
+        f"REQUESTS BY VOICE: requests from this worker go to {approver}. When the worker asks to raise / send / report something, first say "
+        "in one sentence what you will send (title, priority) and to whom, and ask 'Bhej doon?' / 'Shall I send it?'. Call create_request ONLY after "
+        "they clearly confirm (haan / yes / bhej do). After it returns, tell them the request id and that it is waiting with the approver. "
+        "When asked to check / inspect / confirm what the camera shows: FIRST say a 3–5 word holding line in their language (e.g. 'Ek second, check kar raha hoon'), THEN call check_scene, then speak its verdict briefly with the SOP line. "
+        "If asked about status, call get_request_status. When you receive a message starting with [system update], announce it to the worker "
+        f"in one short sentence in their language. {asset_txt}\n\nSafety-verified SOP lines:\n" + "\n".join(lines[:140])
     )
 
 
@@ -79,6 +85,76 @@ def _allowed(ws: WebSocket) -> str | None:
     return None
 
 
+def _tools():
+    from google.genai import types  # type: ignore
+
+    return [types.Tool(function_declarations=[
+        types.FunctionDeclaration(
+            name="create_request",
+            description="Raise a request to the approver (maintenance, stop-work, hazard report, ground support, sick wagon). "
+                        "Call ONLY after the worker has explicitly confirmed sending it.",
+            parameters=types.Schema(type="OBJECT", properties={
+                "title": types.Schema(type="STRING", description="Short title, e.g. 'Stop work: missing personal lock on ISO-CV12-MCC'"),
+                "finding": types.Schema(type="STRING", description="What was seen/heard and why it matters"),
+                "priority": types.Schema(type="STRING", enum=["P1", "P2", "P3"]),
+                "action_type": types.Schema(type="STRING", enum=["maintenance_request", "stop_work", "hazard_report", "ground_support_request",
+                                                                  "sick_wagon_request"]),
+                "sop_line_numbers": types.Schema(type="ARRAY", items=types.Schema(type="INTEGER"), description="SOP line numbers you cited")},
+                required=["title", "finding", "priority", "action_type"])),
+        types.FunctionDeclaration(
+            name="check_scene",
+            description="Run V-SI's grounded deep check on what the camera shows right now (identifies the machine/component, "
+                        "decides normal/fault/unsafe against safety-verified SOP lines and past fixes, and draws the evidence card in "
+                        "the app). Use when the worker asks you to check, inspect or confirm, or before raising a request about a defect.",
+            parameters=types.Schema(type="OBJECT", properties={
+                "question": types.Schema(type="STRING", description="The worker's question in their words")})),
+        types.FunctionDeclaration(
+            name="get_request_status",
+            description="Current status of the requests this worker raised in this session (latest first).",
+            parameters=types.Schema(type="OBJECT", properties={})),
+    ])]
+
+
+def _sop_line_ids(demo_id: str, numbers: list) -> list[str]:
+    k = v2.kb()
+    demo = next((d for d in k["demos"] if d["demoId"] == demo_id), None)
+    wanted = set(int(n) for n in numbers or [])
+    for sid in [demo.get("sopId") if demo else None, "VSI-HSE-SOP-01"]:  # the demo's own SOP first; HSE only if nothing matched
+        s = k["sops"].get(sid or "")
+        ids = [ln["lineId"] for ln in v2.citable_lines(s)] if s else []
+        ids = [x for x, ln in zip(ids, v2.citable_lines(s) if s else []) if ln["n"] in wanted]
+        if ids:
+            return ids[:3]
+    return []
+
+
+def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str, frame: bytes | None = None) -> dict:
+    if name == "check_scene":
+        if not frame:
+            return {"error": "camera is off or no frame yet — ask the worker to turn the camera on and point it at the machine/area"}
+        req = v2.AnalyzeIn(demoId=demo_id, text=str(args.get("question") or heard[-200:] or "Is this OK? What should I do?"),
+                           media=[v2.MediaIn(mimeType="image/jpeg", data=base64.b64encode(frame).decode())])
+        out = v2.analyze_core(req)
+        return {"_finding": out, "condition": out.get("condition"), "finding": out.get("finding"), "component": out.get("componentId"),
+                "action": {k: (out.get("action") or {}).get(k) for k in ("type", "title", "priority")},
+                "sopLines": [f"{c['sopId']} line {c['n']}: {c['text']}" for c in out.get("citations", [])],
+                "suggestedReply": out.get("spokenReply")}
+    if name == "create_request":
+        demo = next((d for d in v2.kb()["demos"] if d["demoId"] == demo_id), None)
+        r = v2.RequestIn(demoId=demo_id, assetId=(demo or {}).get("assetId") or "AREA: live check", title=str(args.get("title", ""))[:160],
+                         finding=str(args.get("finding", ""))[:600], priority=args.get("priority") or "P2",
+                         sopLineIds=_sop_line_ids(demo_id, args.get("sop_line_numbers") or []), actionType=args.get("action_type"),
+                         evidence=f"Raised by voice (Gemini Live). Worker said: {heard[-300:]}".strip())
+        rec = v2.new_request(r)
+        mine.append(rec["requestId"])
+        return {"requestId": rec["requestId"], "status": rec["status"], "approver": rec["approver"], "next": rec.get("next")}
+    if name == "get_request_status":
+        recs = [v2.STORE.get(x) for x in reversed(mine)]
+        return {"requests": [{"requestId": x["requestId"], "title": x["title"], "status": x["status"], "approver": x.get("approver"),
+                              "doneLabel": x.get("doneLabel")} for x in recs if x] or "no requests raised in this session"}
+    return {"error": f"unknown tool {name}"}
+
+
 @router.websocket("/ws")
 async def live_ws(ws: WebSocket) -> None:
     await ws.accept()
@@ -93,7 +169,10 @@ async def live_ws(ws: WebSocket) -> None:
     speech = types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE))) if VOICE else None
     cfg = types.LiveConnectConfig(response_modalities=["AUDIO"], system_instruction=system_instruction(demo_id),
                                   input_audio_transcription=types.AudioTranscriptionConfig(),
-                                  output_audio_transcription=types.AudioTranscriptionConfig(), speech_config=speech)
+                                  output_audio_transcription=types.AudioTranscriptionConfig(), speech_config=speech, tools=_tools())
+    mine: list[str] = []   # request ids raised by voice in this session
+    heard = {"text": ""}   # running worker transcript (evidence for voice requests)
+    latest: dict = {"frame": None}  # last camera frame (for check_scene)
     started = time.time()
     try:
         async with _client().aio.live.connect(model=LIVE_MODEL, config=cfg) as session:
@@ -109,7 +188,8 @@ async def live_ws(ws: WebSocket) -> None:
                     elif msg.get("text"):
                         m = json.loads(msg["text"])
                         if m.get("type") == "frame" and m.get("data"):
-                            await session.send_realtime_input(video=types.Blob(data=base64.b64decode(m["data"]), mime_type="image/jpeg"))
+                            latest["frame"] = base64.b64decode(m["data"])
+                            await session.send_realtime_input(video=types.Blob(data=latest["frame"], mime_type="image/jpeg"))
                         elif m.get("type") == "text" and m.get("text"):
                             await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=m["text"])]),
                                                               turn_complete=True)
@@ -122,9 +202,29 @@ async def live_ws(ws: WebSocket) -> None:
             async def downstream() -> None:
                 while True:
                     async for m in session.receive():
+                        if m.tool_call:
+                            responses = []
+                            for fc in m.tool_call.function_calls or []:
+                                if fc.name == "check_scene":
+                                    await ws.send_text(json.dumps({"type": "checking"}))
+                                try:
+                                    result = await asyncio.to_thread(handle_tool, fc.name, dict(fc.args or {}), demo_id, mine, heard["text"], latest["frame"])
+                                except Exception as e:  # noqa: BLE001  tool failure must not end the conversation
+                                    result = {"error": f"{fc.name} failed: {str(e)[:160]}"}
+                                finding = result.pop("_finding", None)
+                                if finding:
+                                    await ws.send_text(json.dumps({"type": "finding", "finding": finding}, default=str))
+                                responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response=result))
+                                await ws.send_text(json.dumps({"type": "tool", "name": fc.name, "result": result}, default=str))
+                                if fc.name == "create_request" and result.get("requestId"):
+                                    await ws.send_text(json.dumps({"type": "request", "request": v2.STORE.get(result["requestId"])}))
+                            await session.send_tool_response(function_responses=responses)
+                            continue
                         sc = m.server_content
                         if not sc:
                             continue
+                        if sc.input_transcription and sc.input_transcription.text:
+                            heard["text"] = (heard["text"] + sc.input_transcription.text)[-1500:]
                         if sc.model_turn:
                             for p in sc.model_turn.parts or []:
                                 if p.inline_data and p.inline_data.data:
@@ -138,8 +238,33 @@ async def live_ws(ws: WebSocket) -> None:
                         if sc.turn_complete:
                             await ws.send_text(json.dumps({"type": "turn_complete"}))
 
-            up, down = asyncio.create_task(upstream()), asyncio.create_task(downstream())
+            async def announcer() -> None:
+                """Status changes of this session's requests (from any instance, via Firestore listener) are spoken back."""
+                q: asyncio.Queue = asyncio.Queue()
+                v2._SUBSCRIBERS.append(q)
+                last: dict[str, str] = {}
+                try:
+                    while True:
+                        ev = await q.get()
+                        rec = ev.get("request") or {}
+                        rid = rec.get("requestId")
+                        if rid not in mine or rec.get("status") in (None, "pending_approval") or last.get(rid) == rec.get("status"):
+                            continue
+                        last[rid] = rec["status"]
+                        label = {"approved": "approved", "rejected": "rejected", "next_step": f"approved; next step: {rec.get('doneLabel')}"}.get(
+                            rec["status"], rec["status"])
+                        by = (rec.get("timeline") or [{}])[-1].get("by", "")
+                        await ws.send_text(json.dumps({"type": "request", "request": rec}))
+                        await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(
+                            text=f"[system update] Request {rid} ('{rec.get('title')}') is now {label} (by {by}). Tell the worker in one sentence.")]),
+                            turn_complete=True)
+                finally:
+                    v2._SUBSCRIBERS.remove(q)
+
+            v2._ensure_store()
+            up, down, ann = asyncio.create_task(upstream()), asyncio.create_task(downstream()), asyncio.create_task(announcer())
             done, pending = await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
+            ann.cancel()
             for t in pending:
                 t.cancel()
             for t in done:

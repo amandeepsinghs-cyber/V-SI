@@ -106,3 +106,14 @@ def test_v2_previous_finding_never_leaks_into_analysis_context() -> None:
         assert all(abs(list(a.values())[0] - list(b.values())[0]) < 5 for a, b in zip(sig, baseline))
     finally:
         v2._FAULT_STATE.pop("CV-12", None)
+
+
+def test_v2_admin_reset_disabled_without_code_and_protected_with_code(monkeypatch) -> None:
+    monkeypatch.delenv("VSI_ADMIN_CODE", raising=False)
+    assert client.post("/api/v2/admin/reset").status_code == 404
+    monkeypatch.setenv("VSI_ADMIN_CODE", "s3cret")
+    assert client.post("/api/v2/admin/reset").status_code == 403
+    client.post("/api/v2/requests", json={"demoId": "D1", "assetId": "CV-12", "title": "t", "finding": "f"})
+    r = client.post("/api/v2/admin/reset", headers={"x-vsi-admin": "s3cret"})
+    assert r.status_code == 200 and r.json()["cleared"] >= 1
+    assert client.get("/api/v2/requests").json() == []

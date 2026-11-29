@@ -20,6 +20,9 @@ export function Home({ mobile }: { mobile: boolean }) {
             else st.go('session');
           }} />
         </div>
+        <button type="button" className="home2-live" onClick={() => { useV2.getState().setAutoLive(true); void openDemo('OPEN'); }}>
+          🎙 Talk to V-SI live <span>sees through your camera · answers in your language · raises requests by voice</span>
+        </button>
         <div className="home2-hint">🎙 speak · 🎥 record the machine · 🔊 record a sound · 📷 photo · ⇪ upload</div>
       </div>
       <div className="home2-demos">

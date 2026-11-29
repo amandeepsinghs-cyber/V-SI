@@ -22,6 +22,7 @@ log = logging.getLogger("vsi.store")
 MODE = os.environ.get("VSI_STORE", "memory").lower()
 DATABASE = os.environ.get("VSI_FIRESTORE_DB", "vsi-ops")
 EVENTS_TABLE = os.environ.get("VSI_EVENTS_TABLE", f"{genai.PROJECT}.vsi_silver.request_events")
+TIMINGS_TABLE = os.environ.get("VSI_TIMINGS_TABLE", f"{genai.PROJECT}.vsi_silver.analysis_timings")
 
 
 def _credentials():
@@ -70,6 +71,10 @@ class Store:
 
             def _on_snapshot(_docs, changes, _read_time):
                 for ch in changes:
+                    if getattr(ch.type, "name", str(ch.type)).upper().endswith("REMOVED"):
+                        if self.data.pop(ch.document.id, None) is not None:  # deleted elsewhere (e.g. admin reset)
+                            loop.call_soon_threadsafe(on_change, {"requestId": ch.document.id, "_removed": True})
+                        continue
                     rec = ch.document.to_dict()
                     if not rec:
                         continue
@@ -95,6 +100,15 @@ class Store:
                 log.warning("store: firestore write failed (%s)", e)
         self._event(rec)
 
+    def clear(self) -> int:
+        """Delete every request (demo reset). Returns how many were removed."""
+        n = len(self.data)
+        if self._db is not None:
+            for doc in self._db.collection("requests").stream():
+                doc.reference.delete()
+        self.data.clear()
+        return n
+
     def get(self, rid: str) -> dict | None:
         return self.data.get(rid)
 
@@ -102,6 +116,25 @@ class Store:
         return sorted(self.data.values(), key=lambda x: x["createdAt"], reverse=True)
 
     # ------------------------------------------------------------------ MIS stream
+    def log_timing(self, row: dict) -> None:
+        """One row per deep check → vsi_silver.analysis_timings (cloud only, fail-open, off the request path)."""
+        if self.mode != "firestore":
+            return
+
+        def _send():
+            try:
+                if self._bq is None:
+                    from google.cloud import bigquery  # type: ignore
+
+                    self._bq = bigquery.Client(project=genai.PROJECT, credentials=_credentials())
+                errs = self._bq.insert_rows_json(TIMINGS_TABLE, [row])
+                if errs:
+                    log.warning("store: timing insert errors %s", errs)
+            except Exception as e:  # noqa: BLE001
+                log.warning("store: timing stream failed (%s)", e)
+
+        threading.Thread(target=_send, daemon=True).start()
+
     def _event(self, rec: dict) -> None:
         if self.mode != "firestore":
             return

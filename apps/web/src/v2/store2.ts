@@ -44,6 +44,10 @@ interface V2State {
   toggleSpeak: () => void;
   liveText: (role: 'worker' | 'vsi', text: string) => void;
   liveTurnEnd: () => void;
+  addMyRequest: (r: ReqRecord) => void;
+  liveFinding: (f: Finding) => void;
+  autoLive: boolean;
+  setAutoLive: (v: boolean) => void;
 }
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -63,6 +67,7 @@ export const useV2 = create<V2State>((set, get) => ({
   docSopId: null,
   docLine: null,
   speak: true,
+  autoLive: false,
 
   init: async () => {
     const d = await api2.demos();
@@ -110,7 +115,17 @@ export const useV2 = create<V2State>((set, get) => ({
     set((s) => ({ busy: true, turns: [...s.turns, { id: uid(), role: 'worker', text: q, mediaLabel }] }));
     try {
       const f = await api2.analyze({ demoId: demoId ?? undefined, text: q, lang, media, sampleId });
-      set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: f.spokenReply, finding: f }] }));
+      const turnId = uid();
+      if (f.detailsId) f.detailsPending = true;
+      set((s) => ({ busy: false, turns: [...s.turns, { id: turnId, role: 'vsi', text: f.spokenReply, finding: f }] }));
+      if (f.detailsId) {
+        // two-phase answer: verdict is shown/spoken now; supporting detail arrives a few seconds later
+        void api2.details(f.detailsId).then(
+          (d) => set((s) => ({ turns: s.turns.map((t) => (t.id === turnId && t.finding ? { ...t, finding: { ...t.finding, ...d,
+            action: { ...t.finding.action, partCodes: d.partCodes, question: d.question || t.finding.action.question }, detailsPending: false } } : t)) })),
+          () => set((s) => ({ turns: s.turns.map((t) => (t.id === turnId && t.finding ? { ...t, finding: { ...t.finding, detailsPending: false } } : t)) })),
+        );
+      }
       if (f.assetId && f.assetId !== get().asset?.assetId) set({ asset: await api2.asset(f.assetId) });
       else if (f.assetId) void get().refreshAsset();
       else if (get().demoId === 'OPEN') set({ asset: null });
@@ -166,6 +181,26 @@ export const useV2 = create<V2State>((set, get) => ({
       return { turns: [...closed, { id: uid(), role, text, live: true, open: true, mediaLabel: role === 'worker' ? '🎙 Live' : undefined }] };
     }),
   liveTurnEnd: () => set((s) => ({ turns: s.turns.map((t) => (t.live && t.open ? { ...t, open: false } : t)) })),
+  setAutoLive: (autoLive) => set({ autoLive }),
+  liveFinding: (f) => {
+    // deep check triggered by voice (Live check_scene tool): same card as a typed question, details fill in after
+    const turnId = uid();
+    if (f.detailsId) f.detailsPending = true;
+    set((s) => ({ busy: false, turns: [...s.turns.map((t) => (t.live && t.open ? { ...t, open: false } : t)), { id: turnId, role: 'vsi', text: f.spokenReply, finding: f }] }));
+    if (f.assetId && f.assetId !== get().asset?.assetId) void api2.asset(f.assetId).then((a) => set({ asset: a }));
+    if (f.detailsId) {
+      void api2.details(f.detailsId).then(
+        (d) => set((s) => ({ turns: s.turns.map((t) => (t.id === turnId && t.finding ? { ...t, finding: { ...t.finding, ...d,
+          action: { ...t.finding.action, partCodes: d.partCodes, question: d.question || t.finding.action.question }, detailsPending: false } } : t)) })),
+        () => set((s) => ({ turns: s.turns.map((t) => (t.id === turnId && t.finding ? { ...t, finding: { ...t.finding, detailsPending: false } } : t)) })),
+      );
+    }
+  },
+  addMyRequest: (r) => {
+    const fresh = !get().myRequestIds.includes(r.requestId);
+    set((s) => ({ requests: { ...s.requests, [r.requestId]: r }, myRequestIds: fresh ? [...s.myRequestIds, r.requestId] : s.myRequestIds }));
+    if (fresh) get().notify(`🎙 ${r.requestId} sent by voice to ${r.approver}`);
+  },
 }));
 
 export function statusLabel(s: string, r?: { doneLabel?: string }): string {

@@ -74,3 +74,46 @@ resource "google_bigquery_table" "approvals_kpi" {
   }
   depends_on = [google_bigquery_table.request_events]
 }
+
+# ---------------------------------------------------------------- Per-check latency log (PR.6 · R9) → MIS latency KPI
+resource "google_bigquery_table" "analysis_timings" {
+  dataset_id          = google_bigquery_dataset.layer["vsi_silver"].dataset_id
+  table_id            = "analysis_timings"
+  description         = "One row per deep check: end-to-end and per-stage latency, tokens, retrieval, hedging, verdict."
+  deletion_protection = false
+  time_partitioning {
+    type  = "DAY"
+    field = "at"
+  }
+  schema = jsonencode([
+    { name = "at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "demo_id", type = "STRING" },
+    { name = "input", type = "STRING" },
+    { name = "model", type = "STRING" },
+    { name = "latency_ms", type = "INTEGER" },
+    { name = "model_ms", type = "INTEGER" },
+    { name = "prompt_tokens", type = "INTEGER" },
+    { name = "output_tokens", type = "INTEGER" },
+    { name = "retrieval_ms", type = "INTEGER" },
+    { name = "hedged", type = "BOOLEAN" },
+    { name = "two_phase", type = "BOOLEAN" },
+    { name = "condition", type = "STRING" },
+  ])
+}
+
+resource "google_bigquery_table" "latency_kpi" {
+  dataset_id          = google_bigquery_dataset.layer["vsi_gold"].dataset_id
+  table_id            = "latency_kpi"
+  description         = "MIS: deep-check latency p50/p90/max per demo and day (view over silver.analysis_timings)."
+  deletion_protection = false
+  view {
+    use_legacy_sql = false
+    query          = <<-SQL
+      SELECT DATE(`at`) day, demo_id, COUNT(*) checks,
+             APPROX_QUANTILES(latency_ms, 100)[OFFSET(50)] p50_ms, APPROX_QUANTILES(latency_ms, 100)[OFFSET(90)] p90_ms,
+             MAX(latency_ms) max_ms, ROUND(AVG(output_tokens)) avg_output_tokens, COUNTIF(hedged) hedged_checks
+      FROM `${var.project_id}.vsi_silver.analysis_timings` GROUP BY 1, 2
+    SQL
+  }
+  depends_on = [google_bigquery_table.analysis_timings]
+}

@@ -174,10 +174,13 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
     const iv = window.setInterval(() => tick((x) => x + 1), 1000);
     return () => window.clearInterval(iv);
   }, [live]);
-  useEffect(() => () => live?.h?.stop(), [live]);
+  // stop the live session only when the stage unmounts (not on every live-state change: that looped — React #185)
+  const liveRef = useRef<LiveHandle | null>(null);
+  useEffect(() => () => liveRef.current?.stop(), []);
   const toggleLive = async () => {
     if (live) {
-      live.h?.stop();
+      liveRef.current?.stop();
+      liveRef.current = null;
       setLive(null);
       return;
     }
@@ -186,13 +189,14 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
       return;
     }
     const demoId = useV2.getState().demoId ?? 'OPEN';
+    if (mode === 'idle') await startCamera(); // Live-first: V-SI should see what the worker sees
     setLive({ h: null, state: 'connecting', t0: Date.now() });
     try {
       const h = await startLive({
         demoId,
         grabFrame: () => {
           const v = videoRef.current;
-          if (mode !== 'camera' || !v || !v.videoWidth) return null;
+          if (!v || !v.videoWidth || !v.srcObject) return null;
           const c = document.createElement('canvas');
           const scale = Math.min(1, 768 / v.videoWidth);
           c.width = Math.round(v.videoWidth * scale);
@@ -200,14 +204,24 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
           c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
           return c.toDataURL('image/jpeg', 0.7).split(',')[1];
         },
-        onState: (state, info) => setLive((cur) => (cur ? { ...cur, state, info } : cur)),
+        onState: (state, info) => setLive((cur) => (cur && (cur.state !== state || cur.info !== info) ? { ...cur, state, info } : cur)),
       });
+      liveRef.current = h;
       setLive((cur) => (cur ? { ...cur, h } : { h, state: 'live', t0: Date.now() }));
     } catch (e) {
       setErr(`Live voice unavailable: ${(e as Error).message}`);
       setLive(null);
     }
   };
+
+  const autoLive = useV2((st) => st.autoLive);
+  useEffect(() => {
+    if (autoLive && !live) {
+      useV2.getState().setAutoLive(false);
+      void toggleLive();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLive]);
 
   const recording = mode === 'recording-video' || mode === 'recording-audio';
   return (
@@ -239,14 +253,15 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
       {err && <div className="stage-err">{err}</div>}
       {live?.state === 'error' && <div className="stage-err">Live: {live.info}</div>}
       <div className="stage-controls">
+        <button type="button" className={`cap-btn live-btn primary-live${live ? ' on' : ''}`} onClick={() => void toggleLive()} disabled={recording}
+          title="Talk with V-SI in real time (Gemini Live): it sees through the camera, answers by voice, checks and raises requests when you say so.">
+          {live ? `■ Stop live ${live.state === 'speaking' ? '· speaking' : live.state === 'connecting' ? '· connecting' : live.state === 'error' ? '· error' : ''} ${Math.floor((Date.now() - live.t0) / 1000)}s` : '🎙 Talk live'}
+        </button>
         <button type="button" className="cap-btn" onClick={() => void startCamera()} disabled={busy || recording}>◎ Camera</button>
         <button type="button" className="cap-btn primary" onClick={() => void record(false)} disabled={busy || recording}>🎥 Record 8 s</button>
         <button type="button" className="cap-btn" onClick={() => void record(true)} disabled={busy || recording}>🔊 Sound 8 s</button>
         <button type="button" className="cap-btn" onClick={() => void photo()} disabled={busy || recording}>📷 Photo</button>
-        <button type="button" className={`cap-btn live-btn${live ? ' on' : ''}`} onClick={() => void toggleLive()} disabled={recording}
-          title="Talk continuously with V-SI (Gemini Live). Turn the camera on so it can see.">
-          {live ? `■ Live ${live.state === 'speaking' ? '· speaking' : live.state === 'connecting' ? '· connecting' : live.state === 'error' ? '· error' : ''} ${Math.floor((Date.now() - live.t0) / 1000)}s` : '🎙 Live talk'}
-        </button>
+
       </div>
     </div>
   );

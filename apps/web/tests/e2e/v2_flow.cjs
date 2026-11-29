@@ -19,11 +19,11 @@ async function step(name, fn) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` });
   // Private Cloud Run: VSI_BEARER=<identity token> lets the test use the tester's own credential.
   const AUTH = process.env.VSI_BEARER ? { extraHTTPHeaders: { Authorization: `Bearer ${process.env.VSI_BEARER}` } } : {};
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...AUTH });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['camera', 'microphone'], ...AUTH });
   const w = await ctx.newPage();
   w.on('pageerror', (e) => errors.push(`web: ${e.message}`));
 
@@ -59,6 +59,16 @@ async function step(name, fn) {
       await shot(w, `v2_${demo}_04_sent`);
     });
   }
+
+  await step('Live: 🎙 Talk live connects (fake mic + camera) and stops cleanly', async () => {
+    await w.click('.top2-nav button:has-text("Home")');
+    await w.click('.home2-live');
+    await w.waitForSelector('.live-btn.on', { timeout: 15000 });
+    await w.waitForFunction(() => !/connecting|error/.test(document.querySelector('.live-btn')?.textContent || ''), null, { timeout: 15000 });
+    await shot(w, 'v2_live_01_connected');
+    await w.click('.live-btn.on');
+    await w.waitForSelector('.live-btn:not(.on)', { timeout: 10000 });
+  });
 
   await step('D5: open invoice demo → sample invoices', async () => {
     await w.click('.top2-nav button:has-text("Home")');

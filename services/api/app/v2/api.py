@@ -17,6 +17,7 @@ import base64
 import datetime as dt
 import hashlib
 import json
+import logging
 import math
 import os
 import time
@@ -32,6 +33,9 @@ from pydantic import BaseModel, Field
 from app.config import settings
 from app.v2 import genai, retrieval
 from app.v2.store import STORE
+from concurrent.futures import ThreadPoolExecutor
+
+_RET_POOL = ThreadPoolExecutor(16)  # outer pool: retrieval.retrieve() uses its own inner pool (no nested-pool deadlock)
 
 V2 = settings.knowledge_dir / "v2"
 router = APIRouter(prefix="/api/v2", tags=["v2"])
@@ -216,9 +220,42 @@ SCHEMA = (
     '"sopLineIds": [str], "dronaId": str|null, "action": {"type": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"|"none", '
     '"title": str, "partCodes": [str], "priority": "P1"|"P2"|"P3", "question": str}, "steps": [str], "spokenReply": str, "language": str}'
 )
+# PR.4b two-phase answer: output length dominates latency (~400 tokens ≈ 8–11 s; ~100 tokens ≈ 3–4 s, measured).
+TWO_PHASE = os.environ.get("VSI_TWO_PHASE", "on").lower() in ("1", "on", "true", "yes")
+VERDICT_SCHEMA = (
+    'Return ONLY JSON (this is the FAST verdict; keep it short): {"assetId": str|null, "area": str (≤ 6 words), "componentId": str|null, '
+    '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str (≤ 22 words), "confidence": number, "sopLineIds": [str] (≤ 3, exact ids), '
+    '"action": {"type": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"|"none", '
+    '"title": str (≤ 10 words), "priority": "P1"|"P2"|"P3"}, "spokenReply": str (≤ 2 short sentences, worker\'s language), "language": str}'
+)
+DETAIL_SCHEMA = (
+    'The verdict below is FINAL; do not change it. Add the supporting detail only. Return ONLY JSON: {"identifiedBy": [str] (≤ 3), '
+    '"assetConfidence": number, "seen": [str] (≤ 3 items, ≤ 10 words each), "heard": [str] (≤ 3, ≤ 10 words each), '
+    '"steps": [str] (≤ 3 safe next steps, ≤ 14 words each, consistent with the verdict and the SOP lines), "dronaId": str|null, '
+    '"partCodes": [str], "question": str (≤ 14 words: the send-request question in the worker\'s language, or "" if action is none)}'
+)
+_DETAIL_POOL = ThreadPoolExecutor(16)
+_DETAILS: dict[str, tuple[float, object]] = {}
+
+# PR.4: short answers are fast answers — caps keep generation time low without dropping any field the UI needs.
+SCHEMA_CAPS = (" LENGTH LIMITS: finding ≤ 30 words; seen and heard ≤ 3 items of ≤ 10 words each; steps ≤ 3 items of ≤ 14 words; "
+               "action.title ≤ 12 words; action.question ≤ 14 words; spokenReply ≤ 2 short sentences; identifiedBy ≤ 3 items.")
 
 
-def _context(demo_id: str | None) -> tuple[str, list[str]]:
+COMPACT = os.environ.get("VSI_COMPACT", "on").lower() in ("1", "on", "true", "yes")
+_KEEP_KINDS = {"step", "nogo"}  # PR.4: actionable lines only (headings, notes, definitions dropped)
+
+
+def _sop_lines_for(sop: dict, compact: bool, nogo_only: bool = False) -> list[dict]:
+    lines = citable_lines(sop)
+    if not compact:
+        return lines
+    keep = {"nogo"} if nogo_only else _KEEP_KINDS
+    return [ln for ln in lines if ln.get("kind") in keep]
+
+
+def _context(demo_id: str | None, compact: bool | None = None) -> tuple[str, list[str]]:
+    compact = COMPACT if compact is None else compact
     k = kb()
     if demo_id == "OPEN" or not demo_id:
         ids = list(k["assets"])  # any known asset may be recognised, but the scene can be anything
@@ -228,22 +265,29 @@ def _context(demo_id: str | None) -> tuple[str, list[str]]:
     line_ids: list[str] = []
     # General hazard SOP is always available (real-world scenes: spills, cables, obstructions, PPE ...)
     hse = k["sops"].get("VSI-HSE-SOP-01")
-    if hse:
-        for ln in citable_lines(hse):
+    open_scene = demo_id == "OPEN" or not demo_id
+    if hse:  # compact: full actionable HSE lines for open scenes, only its NO-GO lines inside a machine demo
+        for ln in _sop_lines_for(hse, compact, nogo_only=compact and not open_scene):
             ctx["sopLines"].append(f"{ln['lineId']}: {ln['text']}")
             line_ids.append(ln["lineId"])
     for aid in ids:
         a = k["assets"][aid]
-        ctx["candidateAssets"].append({x: a.get(x) for x in ("assetId", "name", "assetClass", "zone", "serialNumber", "components", "geotech")})
+        if compact and open_scene:  # open scene: just enough to recognise a known machine
+            ctx["candidateAssets"].append({"assetId": a["assetId"], "name": a["name"], "assetClass": a["assetClass"]})
+            continue
+        comps = [{"id": c["id"], "name": c["name"]} for c in a["components"]] if compact else a.get("components")
+        ctx["candidateAssets"].append({**{x: a.get(x) for x in ("assetId", "name", "assetClass", "zone")}, "components": comps,
+                                       **({} if compact else {"serialNumber": a.get("serialNumber")}), "geotech": a.get("geotech")})
         sop_id = next((d["sopId"] for d in k["demos"] if d.get("assetId") == aid), None)
         if demo_id == "OPEN" or not demo_id:
             sop_id = None  # keep the open-scene prompt focused; asset SOPs only when the asset demo is active
-        for ln in citable_lines(k["sops"].get(sop_id, {"lines": []}) if sop_id else {"lines": []}):
+        for ln in _sop_lines_for(k["sops"].get(sop_id, {"lines": []}), compact) if sop_id else []:
             ctx["sopLines"].append(f"{ln['lineId']}: {ln['text']}")
             line_ids.append(ln["lineId"])
         ctx["pastFixes"] += [{x: d[x] for x in ("cardId", "assetId", "componentId", "symptom", "rootCause", "verifiedFix")}
                              for d in k["drona"] if d["assetId"] == aid]
-        ctx["parts"] += [k["parts"][c["partCode"]] for c in a["components"] if c.get("partCode") in k["parts"]]
+        ctx["parts"] += [({"materialCode": k["parts"][c["partCode"]]["materialCode"], "description": k["parts"][c["partCode"]]["description"]}
+                          if compact else k["parts"][c["partCode"]]) for c in a["components"] if c.get("partCode") in k["parts"]]
         # Baseline telemetry only: the shared UI fault flag (set by a previous finding) must never feed back into a new
         # analysis — that leaked one session's verdict into the next (found by the 2026-11-29 A/B regression).
         ctx["liveSignals_" + aid] = [{s["signal"]: s["value"]} for s in signals(a, False)]
@@ -332,7 +376,7 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
     if not media_items:
         raise HTTPException(400, "Show V-SI the invoice: take a photo, upload a scan, or pick a sample invoice.")
     sop = k["sops"].get("VSI-AP-SOP-01", {"lines": []})
-    lines = citable_lines(sop)
+    lines = _sop_lines_for(sop, COMPACT) if sop.get("lines") else []
     records = {x: com[x] for x in ("vendors", "contracts", "purchase_orders", "service_entry_sheets", "pf_esi_challans",
                                    "processed_invoice_register", "approval_matrix")}
     records["invoicesInQueue"] = [{"invoiceNo": i["invoiceNo"], "vendorId": i["vendorId"], "poNo": i["poNo"]}
@@ -340,12 +384,14 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
     parts = [{"inlineData": {"mimeType": m.mimeType, "data": m.data}} for m in media_items]
     question = req.text or "Can this invoice go for payment?"
     ctx = {"sopLines": [f"{ln['lineId']}: {ln['text']}" for ln in lines], "records": records}
-    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nRecords:\n{json.dumps(ctx, ensure_ascii=False)}\n\n{DOC_SCHEMA}"})
+    caps = " LENGTH LIMITS: finding ≤ 30 words; issues ≤ 3 items; steps ≤ 3 items of ≤ 14 words; spokenReply ≤ 2 short sentences." if COMPACT else ""
+    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nRecords:\n{json.dumps(ctx, ensure_ascii=False)}\n\n{DOC_SCHEMA}{caps}"})
     started = dt.datetime.now(dt.timezone.utc)
     try:
         out = genai.generate_json(parts, DOC_SYSTEM, model=genai.ANALYZE_MODEL)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, f"analysis unavailable: {e}") from e
+    timing = out.pop("_usage", None)
     ex = out.get("extracted") or {}
     checks, po = invoice_checks(ex)
     hold = not all(c["ok"] for c in checks)
@@ -370,7 +416,12 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
         out["finding"] = ("Rules check failed: " + "; ".join(failed)) if hold else "All rule checks passed (rate, quantity, PF/ESI, duplicate)."
         out["spokenReply"] = out["finding"]
     out["steps"] = (out.get("steps") or [])[:5]
-    out["model"], out["source"] = genai.ANALYZE_MODEL, "live"
+    out["model"], out["source"], out["timing"] = genai.ANALYZE_MODEL, "live", timing
+    STORE.log_timing({"at": _now(), "demo_id": "D5", "input": "sample-document" if req.sampleId else "live-capture", "model": genai.ANALYZE_MODEL,
+                      "latency_ms": int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000),
+                      "model_ms": (timing or {}).get("modelMs"), "prompt_tokens": (timing or {}).get("promptTokens"),
+                      "output_tokens": (timing or {}).get("outputTokens"), "retrieval_ms": None, "hedged": (timing or {}).get("hedged"),
+                      "two_phase": False, "condition": out.get("condition")})
     out["input"] = "sample-document" if req.sampleId else "live-capture"
     out["latencyMs"] = int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000)
     return out
@@ -399,9 +450,20 @@ def _guard(request: Request) -> None:
 @router.post("/analyze")
 def analyze(req: AnalyzeIn, request: Request) -> dict:
     _guard(request)
+    return analyze_core(req)
+
+
+def analyze_core(req: AnalyzeIn) -> dict:
+    """Grounded deep check (shared by the REST route and the Live `check_scene` tool)."""
     if req.demoId == "D5":
         return analyze_invoice(req)
+    started = dt.datetime.now(dt.timezone.utc)  # end-to-end latency (retrieval included)
     k = kb()
+    # PR.1: start retrieval immediately (parallel to media decoding); skip it for single live-check frames, where the
+    # general hazard SOP is already in context and every second counts.
+    frame_only = req.demoId == "OPEN" and bool(req.media) and all(m.mimeType.startswith("image/") for m in req.media)
+    _q = (req.text or "What is this and is it OK? What should I do?")
+    ret_future = None if frame_only else _RET_POOL.submit(retrieval.retrieve, _q if req.text else f"{_q} {req.demoId or ''}", req.demoId)
     parts: list[dict] = []
     media_items = list(req.media)
     cache_key = None
@@ -416,19 +478,20 @@ def analyze(req: AnalyzeIn, request: Request) -> dict:
         parts.append({"inlineData": {"mimeType": mi.mimeType, "data": mi.data}})
     question = req.text or "What is this and is it OK? What should I do?"
     ctx, line_ids = _context(req.demoId)
-    started = dt.datetime.now(dt.timezone.utc)  # latency includes retrieval
-    # Vector Search retrieval (fail-open): extra verified evidence beyond the curated demo context
-    ret = retrieval.retrieve(question if req.text else f"{question} {req.demoId or ''}", req.demoId)
+    ret = ret_future.result() if ret_future else None  # started at request entry, in parallel with media prep (PR.1)
     kb_lines = {ln["lineId"] for s_ in k["sops"].values() if s_.get("reviewStatus") == "verified" for ln in s_["lines"]}
     evidence = []
     for h in (ret or {}).get("hits", []):
         cite = [x for x in h["lineIds"] if x in kb_lines]
         line_ids += [x for x in cite if x not in line_ids]
         evidence.append({"chunkId": h["chunkId"], "type": h["docType"], "title": h["title"], "section": h["section"], "citableLineIds": cite,
-                         "text": h["text"]})
+                         "text": h["text"][:500] if COMPACT else h["text"]})
     ev_txt = (f"\n\nRetrieved evidence (Vector Search, verified only; cite lineIds exactly, DRONA cardIds as dronaId):\n"
               f"{json.dumps(evidence, ensure_ascii=False)}") if evidence else ""
-    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nV-SI knowledge context:\n{ctx}{ev_txt}\n\n{SCHEMA}"})
+    prompt_core = f"Worker question (language hint: {req.lang}): {question}\n\nV-SI knowledge context:\n{ctx}{ev_txt}\n\n"
+    media_parts = list(parts)
+    schema = VERDICT_SCHEMA if TWO_PHASE else SCHEMA + (SCHEMA_CAPS if COMPACT else "")
+    parts.append({"text": prompt_core + schema})
 
     source = "live"
     model = genai.ANALYZE_MODEL
@@ -439,6 +502,7 @@ def analyze(req: AnalyzeIn, request: Request) -> dict:
         if cache_key:
             _cache_put(cache_key, out)
     except Exception as e:  # noqa: BLE001
+        logging.getLogger("vsi.analyze").warning("analyze failed (%s, demo=%s): %s", model, req.demoId, str(e)[:400])
         cached = _cache_get(cache_key) if cache_key else None
         if not cached:
             raise HTTPException(503, f"analysis unavailable: {e}") from e
@@ -464,11 +528,63 @@ def analyze(req: AnalyzeIn, request: Request) -> dict:
     out["model"] = model if source == "live" else genai.ANALYZE_MODEL
     out["source"] = source
     out["input"] = "ai-sample" if req.sampleId else ("live-capture" if req.media else "text")
+    if TWO_PHASE and source == "live":
+        verdict = {x: out.get(x) for x in ("assetId", "componentId", "condition", "finding", "sopLineIds", "action", "spokenReply", "language")}
+        detail_parts = media_parts + [{"text": prompt_core + f"Verdict: {json.dumps(verdict, ensure_ascii=False)}\n\n" + DETAIL_SCHEMA}]
+        did = uuid.uuid4().hex[:12]
+        _DETAILS[did] = (time.time(), _DETAIL_POOL.submit(genai.generate_json, detail_parts, SYSTEM, model))
+        for old in [x for x, (t, _) in _DETAILS.items() if time.time() - t > 600]:
+            _DETAILS.pop(old, None)
+        out["detailsId"] = did
+        out.setdefault("seen", [])
+        out.setdefault("heard", [])
+        out.setdefault("steps", [])
+        out.setdefault("identifiedBy", [])
+        out["action"].setdefault("question", "")
     out["latencyMs"] = int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000)
+    out["timing"] = out.pop("_usage", None)
+    tm = out.get("timing") or {}
+    STORE.log_timing({"at": _now(), "demo_id": req.demoId, "input": out["input"], "model": out["model"], "latency_ms": out["latencyMs"],
+                      "model_ms": tm.get("modelMs"), "prompt_tokens": tm.get("promptTokens"), "output_tokens": tm.get("outputTokens"),
+                      "retrieval_ms": (ret or {}).get("totalMs"), "hedged": tm.get("hedged"), "two_phase": TWO_PHASE,
+                      "condition": out.get("condition")})
     out["retrieval"] = None if ret is None else {"used": bool(evidence), "hits": [{"chunkId": e["chunkId"], "type": e["type"], "title": e["title"]} for e in evidence],
                                                  "embedMs": ret.get("embedMs"), "searchMs": ret.get("searchMs"), "totalMs": ret.get("totalMs"),
                                                  "error": ret.get("error"), "region": ret.get("region")}
     return out
+
+
+@router.post("/admin/reset")
+async def admin_reset(request: Request) -> dict:
+    """Clear all requests/approvals before a demo. Disabled unless VSI_ADMIN_CODE is set; header x-vsi-admin must match."""
+    code = os.environ.get("VSI_ADMIN_CODE", "").strip()
+    if not code:
+        raise HTTPException(404, "not found")
+    if request.headers.get("x-vsi-admin", "").strip() != code:
+        raise HTTPException(403, "admin code required")
+    _ensure_store()
+    n = STORE.clear()
+    _publish({"type": "hello", "requests": []})
+    return {"cleared": n}
+
+
+@router.get("/analyze/details/{did}")
+async def analyze_details(did: str) -> dict:
+    """Phase B of a two-phase analysis: supporting detail (seen/heard/steps/past fix/parts/request question)."""
+    item = _DETAILS.get(did)
+    if not item:
+        raise HTTPException(404, "details expired or served by another instance")
+    try:
+        d = await asyncio.wait_for(asyncio.wrap_future(item[1]), timeout=40)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"details unavailable: {e}") from e
+    k = kb()
+    codes = [p for p in d.get("partCodes", []) if p in k["parts"]]
+    drona = next((x for x in k["drona"] if x["cardId"] == d.get("dronaId")), None)
+    return {"seen": (d.get("seen") or [])[:3], "heard": (d.get("heard") or [])[:3], "steps": (d.get("steps") or [])[:3],
+            "identifiedBy": (d.get("identifiedBy") or [])[:3], "assetConfidence": d.get("assetConfidence"),
+            "dronaId": drona["cardId"] if drona else None, "drona": drona, "partCodes": codes, "parts": [k["parts"][p] for p in codes],
+            "question": d.get("question") or "", "timing": d.get("_usage")}
 
 
 # --------------------------------------------------------------------------- requests & approvals (real time)
@@ -505,7 +621,8 @@ def _publish(event: dict) -> None:
 
 
 def _ensure_store() -> None:
-    STORE.start(asyncio.get_running_loop(), lambda rec: _publish({"type": "request", "request": rec}))
+    STORE.start(asyncio.get_running_loop(), lambda rec: _publish({"type": "hello", "requests": STORE.all()}) if rec.get("_removed")
+                else _publish({"type": "request", "request": rec}))
 
 
 def _save(rec: dict) -> None:
@@ -516,6 +633,11 @@ def _save(rec: dict) -> None:
 @router.post("/requests")
 async def create_request(r: RequestIn) -> dict:
     _ensure_store()
+    return new_request(r)
+
+
+def new_request(r: RequestIn) -> dict:
+    """Shared by the button (POST /requests) and the Live voice tool, so both produce identical requests."""
     route = kb()["routes"].get(r.demoId, {})
     rid = f"REQ-{uuid.uuid4().hex[:6].upper()}"
     done = (route.get("doneLabelByAction") or {}).get(r.actionType or "") or route.get("doneLabel") or "next step started"

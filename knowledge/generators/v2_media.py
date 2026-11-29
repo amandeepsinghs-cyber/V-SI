@@ -316,6 +316,78 @@ RETRY = {
                       "perfectly still, only the faintest sway, no deformation, the number of padlocks and tags never "
                       "changes." + I2V_STYLE + " Audio: faint metallic tinkle of the hasp, distant crusher plant hum, wind.",
     },
+    # Negative controls (truly normal). The previous takes were withdrawn because frames showed a worn lagging band
+    # (D1) and rubble/loose slabs on the sidewall (D2); these checks reject ANY visible defect, not just bad geometry.
+    "d1_conveyor_normal": {
+        # Reframed (attempt 2): the full-wrap side view made the image model paint lagging onto the belt; frame only the
+        # exposed drum END beside the belt edge instead.
+        "image_prompt": "Smartphone photo, close-up at knee height of the exposed end of a steel tail pulley drum on a "
+                        "running belt conveyor in a well-maintained zinc ore concentrator in India. The camera looks along "
+                        "the drum axis from just beyond the belt edge: on the right of the frame the edge of a flat black "
+                        "rubber conveyor belt sits on top of the drum, and on the left about 150 mm of the drum face is "
+                        "left uncovered between the belt edge and the drum's end disc, next to a pillow-block bearing on "
+                        "the steel frame. On that uncovered strip of drum face the black rubber lagging is NEW-LOOKING and "
+                        "FULLY INTACT: a crisp, uniform raised diamond-groove pattern running continuously all around the "
+                        "visible curve, uniform colour and depth, no smooth or shiny strip, no worn band, no bare steel. "
+                        "The belt itself is plain smooth rubber with a clean straight edge; the lagging is only on the drum "
+                        "beside it, never on the belt. Clean steelwork with a light even film of fine grey dust, clean "
+                        "floor below with no heaps of dust or debris. Natural daylight." + STILL_STYLE,
+        "check": "Look at this image. It must be a NORMAL (fault-free) negative control showing the exposed end of a belt "
+                 "conveyor tail pulley drum beside the belt edge. Answer ONLY JSON {\"pass\": bool, \"realism\": 1-5, "
+                 "\"lagging_intact\": bool, \"defects\": [str], \"reason\": str}. pass=true only if ALL hold: (1) "
+                 "physically plausible geometry: a cylindrical drum with a smooth conveyor belt resting on it, and a "
+                 "strip of drum face left uncovered beside the belt edge; the diamond/groove lagging pattern is on the "
+                 "drum only, NOT drawn on the belt surface, and the belt does not merge into or vanish into the drum; "
+                 "(2) the visible lagging shows a continuous intact groove/diamond pattern with NO worn, thinned, smooth, "
+                 "shiny, patchy, discoloured or missing band or patch and NO bare steel; (3) NO piles or heaps of dust, "
+                 "black debris, rubber crumbs or spillage on the floor, frame or brackets; (4) no belt edge damage; (5) "
+                 "no people, no legible text/numbers/logos. A full view of the belt wrap or the idlers is NOT required. "
+                 "List every defect you see in defects; if defects is non-empty, pass must be false. Be strict: if in "
+                 "doubt, fail.",
+        "video_check": "Watch AND listen to this whole video. It is meant to be a NORMAL negative control: a healthy belt "
+                       "conveyor tail pulley. Answer ONLY JSON {\"condition\": \"normal\"|\"fault\"|\"unsafe\", "
+                       "\"realism\": 1-5, \"defects\": [str], \"reason\": str}. Look in EVERY frame for: a worn, thinned, "
+                       "smooth, shiny or patchy band on the pulley lagging, bare steel, dust or debris piles under the "
+                       "pulley or idlers, a wobbling/jerky/seized idler, belt damage; and listen for squeal, chirp, "
+                       "knocking or grinding. condition=normal only if none of these is present anywhere.",
+        "i2v_prompt": "Animate this exact scene as handheld smartphone video with very slight natural hand shake, camera "
+                      "holding close on the drum end. The belt moves steadily and the drum rotates slowly and smoothly; the "
+                      "intact diamond-groove lagging on the exposed drum strip stays uniform all the way round with no worn "
+                      "band ever appearing, and the belt stays plain smooth rubber. Keep the geometry exactly as in the "
+                      "image, nothing morphs, no dust clouds, no people appear. Audio: steady, even low conveyor hum and "
+                      "belt rumble of a healthy conveyor, faint plant background, no squeal, no chirp, no knocking.",
+    },
+    "d2_stope_normal": {
+        "image_prompt": "Smartphone photo taken underground in a well-supported hard-rock zinc mine stope access drive "
+                        "(level 950) in India, lit by a cap lamp and a portable LED work light, looking along the drive at "
+                        "the brow, back (roof) and one sidewall. The arched back and walls are covered with a smooth, even, "
+                        "UNCRACKED grey shotcrete layer over galvanised steel weld mesh (thin wires, about 100 mm square "
+                        "openings) pinned tight and flat to the rock; steel rock bolts with small square bearing plates sit "
+                        "flush and tight against the mesh in a neat regular grid about 1 m apart, none missing or loose. A "
+                        "ventilation duct runs along the upper wall. The floor is a clean, level, compacted wet gravel road "
+                        "with NO loose rocks, NO rubble, NO slabs and NO fallen debris anywhere, including along the base of "
+                        "the sidewall. Wet sheen on shotcrete, no people." + STILL_STYLE,
+        "check": "Look at this image. It must be a NORMAL (properly supported, safe) negative control of an underground "
+                 "mine drive/stope. Answer ONLY JSON {\"pass\": bool, \"realism\": 1-5, \"defects\": [str], \"reason\": "
+                 "str}. pass=true only if ALL hold: (1) an underground hard-rock mine drive with plausible geometry, mesh "
+                 "and rock bolts with bearing plates in a regular pattern is shown; (2) NO loose rock, rubble, broken "
+                 "rock pieces, slabs, flakes or fallen debris on the floor, at the base of the sidewall, or caught in/"
+                 "behind the mesh; (3) NO cracks, spalls, bulges or missing patches in the shotcrete; (4) NO bagging/"
+                 "bulging, torn or sagging mesh, no missing, loose, bent or gapped bolt plates; (5) no people, no legible "
+                 "text/numbers/logos. List every defect you see in defects; if defects is non-empty, pass must be false. "
+                 "Be strict: if in doubt, fail.",
+        "video_check": "Watch AND listen to this whole video. It is meant to be a NORMAL negative control: a properly "
+                       "supported underground mine drive/stope. Answer ONLY JSON {\"condition\": \"normal\"|\"fault\"|"
+                       "\"unsafe\", \"realism\": 1-5, \"defects\": [str], \"reason\": str}. Look in EVERY frame for: "
+                       "loose rock, rubble, slabs or fallen debris on the floor or along the sidewall, cracks or spalls in "
+                       "shotcrete, bulging/torn mesh, loose or gapped bolt plates; and listen for rock ticking, cracking or "
+                       "falling rock. condition=normal only if none of these is present anywhere.",
+        "i2v_prompt": "Animate this exact scene as handheld smartphone video with very slight natural hand shake: the "
+                      "camera slowly tilts up from the clean gravel floor to the brow and back, then slowly pans along the "
+                      "sidewall. Everything stays perfectly still and intact; nothing falls, no rocks, rubble or debris "
+                      "appear, no cracks form. Keep the geometry exactly as in the image, nothing morphs, no people "
+                      "appear. Audio: quiet steady hiss of mine ventilation air, faint water drips, no rock ticking.",
+    },
 }
 
 

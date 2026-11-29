@@ -90,16 +90,23 @@ export async function startLive(opts: {
 
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return play(e.data as ArrayBuffer);
-    const m = JSON.parse(e.data) as { type: string; role?: 'user' | 'model'; text?: string; message?: string; connectMs?: number };
+    const m = JSON.parse(e.data) as { type: string; role?: 'user' | 'model'; text?: string; message?: string; connectMs?: number; request?: import('./api2').ReqRecord; finding?: import('./api2').Finding };
     if (m.type === 'ready') opts.onState('live', `${m.connectMs} ms`);
     else if (m.type === 'transcript' && m.text) st.liveText(m.role === 'user' ? 'worker' : 'vsi', m.text);
     else if (m.type === 'turn_complete') st.liveTurnEnd();
+    else if (m.type === 'request' && m.request) st.addMyRequest(m.request);
+    else if (m.type === 'checking') useV2.setState({ busy: true });
+    else if (m.type === 'finding' && m.finding) st.liveFinding(m.finding);
+    else if (m.type === 'tool') useV2.setState({ busy: false });
     else if (m.type === 'interrupted') {
       flush();
       st.liveTurnEnd();
     } else if (m.type === 'error') opts.onState('error', m.message);
   };
+  let stopped = false;
   const stop = () => {
+    if (stopped) return; // idempotent: unmount + button + socket close may all call it
+    stopped = true;
     window.clearInterval(frameTimer);
     try {
       ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'end' }));
@@ -108,13 +115,15 @@ export async function startLive(opts: {
       /* ignore */
     }
     mic.getTracks().forEach((t) => t.stop());
-    void inCtx.close();
+    if (inCtx.state !== 'closed') void inCtx.close();
     flush();
-    void outCtx.close();
+    if (outCtx.state !== 'closed') void outCtx.close();
     st.liveTurnEnd();
     opts.onState('closed');
   };
-  ws.onclose = () => opts.onState('closed');
+  ws.onclose = () => {
+    if (!stopped) opts.onState('closed');
+  };
   ws.onerror = () => opts.onState('error', 'connection failed');
   return { stop };
 }

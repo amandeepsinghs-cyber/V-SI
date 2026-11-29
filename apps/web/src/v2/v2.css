@@ -227,3 +227,10 @@
 .cap-btn.live-btn.on { background: #0b8a3e; color: #fff; animation: vsi-live 1.6s ease-in-out infinite; }
 @keyframes vsi-live { 50% { box-shadow: 0 0 0 6px rgba(11, 138, 62, 0.18); } }
 .bub.live-bub { background: var(--vsi-surface, #f4f7fb); border: 1px solid var(--vsi-border); white-space: pre-wrap; }
+
+.f-pending { font-size: 12.5px; color: var(--vsi-muted, #6b7a90); font-style: italic; }
+
+.cap-btn.primary-live { background: #0b8a3e; color: #fff; border-color: #0b8a3e; font-size: 14.5px; padding: 0 18px; }
+.home2-live { margin: 14px auto 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 26px; border-radius: 999px;
+  border: 0; background: #0b8a3e; color: #fff; font-weight: 800; font-size: 17px; box-shadow: 0 6px 18px rgba(11, 138, 62, 0.28); cursor: pointer; }
+.home2-live span { font-weight: 500; font-size: 12px; opacity: 0.9; }

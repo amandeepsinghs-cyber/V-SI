@@ -47,7 +47,7 @@ SOURCES: dict[str, str] = {
 }
 
 # Not landed: caches, QA rejects, test-only fixtures, dotfiles.
-EXCLUDE = r"(^|/)\.[^/]*$|_analysis_cache\.json$|\.rejected\d*\.png(\.json)?$|(^|/)test_fixtures/|(^|/)__pycache__/"
+EXCLUDE = r"(^|/)\.[^/]*$|_analysis_cache\.json$|\.rejected\d*\.png(\.json)?$|\.withdrawn\.|(^|/)test_fixtures/|(^|/)__pycache__/"
 
 
 def local_files(folder: Path) -> list[Path]:

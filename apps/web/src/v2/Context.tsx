@@ -227,6 +227,7 @@ export function FindingCard({ f }: { f: Finding }) {
           ))}
         </div>
       )}
+      {f.detailsPending && <div className="f-pending">Adding evidence, steps and past fixes…</div>}
       {f.steps.length > 0 && (
         <ol className="f-steps">{f.steps.slice(0, 5).map((s) => <li key={s}>{s}</li>)}</ol>
       )}

@@ -118,6 +118,8 @@ export interface Finding {
   source: string;
   input?: 'ai-sample' | 'sample-document' | 'live-capture' | 'text';
   rulesAgree?: boolean;
+  detailsId?: string;
+  detailsPending?: boolean;
   retrieval?: { used: boolean; hits: { chunkId: string; type: string; title: string }[]; totalMs?: number; error?: string | null } | null;
   invoice?: {
     extracted: Record<string, string | number | null>;
@@ -199,6 +201,9 @@ export const api2 = {
   demos: () => j<{ demos: Demo[]; modelAnalyze: string; frameModel?: string; accessRequired?: boolean }>('/api/v2/demos'),
   asset: (id: string) => j<AssetCard>(`/api/v2/assets/${id}`),
   sop: (id: string) => j<SopDocV2>(`/api/v2/sops/${id}`),
+  details: (id: string) =>
+    j<{ seen: string[]; heard: string[]; steps: string[]; identifiedBy: string[]; dronaId: string | null; drona: Drona | null;
+        partCodes: string[]; parts: Part[]; question: string }>(`/api/v2/analyze/details/${id}`),
   analyze: (b: { demoId?: string; text: string; lang: string; media?: { mimeType: string; data: string }[]; sampleId?: string }) =>
     j<Finding>('/api/v2/analyze', { method: 'POST', body: JSON.stringify(b) }),
   createRequest: (b: Partial<ReqRecord> & { demoId: string; assetId: string; title: string; finding: string }) =>

@@ -15,8 +15,8 @@ gcloud builds submit --project "$PROJECT" --region "$REGION" --config infra/clou
 
 gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" \
   --image "$REGION-docker.pkg.dev/$PROJECT/vsi/vsi:latest" \
-  --allow-unauthenticated --port 8080 --memory 2Gi --cpu 2 --timeout 300 \
+  --iap --no-allow-unauthenticated --session-affinity --port 8080 --memory 2Gi --cpu 2 --timeout 300 \
   --min-instances 1 --max-instances 3 --concurrency 80 \
-  --set-env-vars "VSI_GCP_PROJECT=$PROJECT,VSI_ANALYZE_MODEL=gemini-4-argon,VSI_FRAME_MODEL=gemini-4-hydrogen,VSI_STORE=firestore,VSI_RETRIEVAL=on,VSI_VECTOR_REGION=asia-southeast1,VSI_LIVE_REGION=asia-south1" \
+  --set-env-vars "VSI_GCP_PROJECT=$PROJECT,VSI_ANALYZE_MODEL=gemini-4-argon,VSI_FRAME_MODEL=gemini-4-argon,VSI_THINKING_LEVEL=LOW,VSI_STORE=firestore,VSI_RETRIEVAL=on,VSI_VECTOR_REGION=asia-southeast1,VSI_LIVE_REGION=asia-south1,VSI_RATE_PER_10MIN=120,VSI_ADMIN_CODE=${VSI_ADMIN_CODE:-}" \
   --labels app=v-si,datacloud=jetski
 gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)'
