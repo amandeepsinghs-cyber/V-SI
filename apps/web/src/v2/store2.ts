@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import { api2, type AssetCard, type Demo, type Finding, type ReqRecord } from './api2';
+import { api2, type AssetCard, type ChatReply, type Demo, type Finding, type Report, type ReqRecord } from './api2';
+import { speak as speakVoice, stopSpeaking } from './voice2';
+
+export const INTRO = 'I am V-SI, your Vedanta Intelligence AI Agent. Please tell me how I can help.';
 
 export type V2View = 'home' | 'session' | 'approvals';
 
@@ -9,6 +12,10 @@ export interface Turn {
   text: string;
   mediaLabel?: string;
   finding?: Finding;
+  chat?: ChatReply;
+  welcome?: boolean;
+  report?: Report;
+  requestSent?: string;
   error?: string;
   live?: boolean;
   open?: boolean;
@@ -36,6 +43,12 @@ interface V2State {
   refreshAsset: () => Promise<void>;
   setLang: (l: string) => void;
   ask: (p: { text: string; media?: { mimeType: string; data: string }[]; sampleId?: string; mediaLabel?: string }) => Promise<Finding | null>;
+  talk: (p: { text?: string; audio?: string; frame?: string | null }) => Promise<void>;
+  makeReport: (scope?: 'session' | 'all') => Promise<Report | null>;
+  addReport: (r: Report) => void;
+  reportId: string | null;
+  openReport: (id: string | null) => void;
+  sendProposal: (turnId: string) => Promise<void>;
   send: (f: Finding) => Promise<void>;
   decide: (id: string, d: 'approve' | 'reject') => Promise<void>;
   openDoc: (sopId: string, lineId?: string) => void;
@@ -51,6 +64,10 @@ interface V2State {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 9);
+let introSpoken = false;
+const welcomeTurn = (): Turn => ({ id: uid(), role: 'vsi', text: INTRO, welcome: true });
+const compactFinding = (f?: Finding) =>
+  f ? { finding: f.finding, condition: f.condition, assetId: f.assetId, area: f.area, sopLineIds: f.sopLineIds, steps: f.steps, action: f.action?.title } : null;
 
 export const useV2 = create<V2State>((set, get) => ({
   view: 'home',
@@ -68,6 +85,7 @@ export const useV2 = create<V2State>((set, get) => ({
   docLine: null,
   speak: true,
   autoLive: false,
+  reportId: null,
 
   init: async () => {
     const d = await api2.demos();
@@ -76,6 +94,7 @@ export const useV2 = create<V2State>((set, get) => ({
     const demo = p.get('demo');
     if (demo && d.demos.some((x) => x.demoId === demo)) await get().openDemo(demo);
     if (p.get('screen') === 'approvals') set({ view: 'approvals' });
+    if (p.get('report')) set({ reportId: p.get('report') });
     if (typeof EventSource !== 'undefined') {
       const es = new EventSource('/api/v2/requests/stream');
       es.onmessage = (e) => {
@@ -98,7 +117,13 @@ export const useV2 = create<V2State>((set, get) => ({
   openDemo: async (demoId) => {
     const demo = get().demos.find((d) => d.demoId === demoId);
     if (!demo) return;
-    set({ demoId, view: 'session', turns: [], asset: null });
+    stopSpeaking();
+    set({ demoId, view: 'session', turns: [welcomeTurn()], asset: null });
+    // D28: V-SI introduces itself (spoken once per visit; when Live starts, Live greets instead)
+    if (!introSpoken && get().speak && !get().autoLive) {
+      introSpoken = true;
+      void speakVoice(INTRO);
+    }
     if (demo.assetId) set({ asset: await api2.asset(demo.assetId) });
   },
 
@@ -129,17 +154,79 @@ export const useV2 = create<V2State>((set, get) => ({
       if (f.assetId && f.assetId !== get().asset?.assetId) set({ asset: await api2.asset(f.assetId) });
       else if (f.assetId) void get().refreshAsset();
       else if (get().demoId === 'OPEN') set({ asset: null });
-      if (get().speak && 'speechSynthesis' in window && f.spokenReply) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(f.spokenReply);
-        u.lang = /[\u0900-\u097F]/.test(f.spokenReply) || /^hi/.test(f.language) ? 'hi-IN' : 'en-IN';
-        window.speechSynthesis.speak(u);
-      }
+      if (get().speak && f.spokenReply) void speakVoice(f.spokenReply); // D26: Gemini TTS, never the browser voice
       return f;
     } catch (e) {
       set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: '', error: (e as Error).message }] }));
       return null;
     }
+  },
+
+  // Conversation (D27/D28): typed or spoken (any language) -> /assist. With the camera on, the grounded deep check of the
+  // current frame runs in parallel and is shown only if the person asked about the scene (no extra wait when they did).
+  talk: async ({ text = '', audio, frame }) => {
+    const { demoId, lang, turns } = get();
+    if (get().busy) return;
+    stopSpeaking();
+    const wid = uid();
+    set((s) => ({ busy: true, turns: [...s.turns, { id: wid, role: 'worker', text: audio ? '…' : text, mediaLabel: audio ? '🎙 Voice' : frame ? '📷 Live frame' : undefined }] }));
+    const history = turns.filter((t) => !t.welcome && (t.text || t.chat)).slice(-6).map((t) => ({ role: t.role, text: t.chat?.reply ?? t.text }));
+    const lastFinding = compactFinding([...turns].reverse().find((t) => t.finding)?.finding);
+    const deep = frame ? api2.analyze({ demoId: demoId ?? undefined, text, lang, media: [{ mimeType: 'image/jpeg', data: frame }] }).catch(() => null) : null;
+    try {
+      const c = await api2.assist({ demoId: demoId ?? undefined, text, lang, audio: audio ? { mimeType: 'audio/wav', data: audio } : undefined,
+        history, lastFinding, hasCamera: !!frame });
+      set((s) => ({ turns: s.turns.map((t) => (t.id === wid ? { ...t, text: c.transcript || text || '🎙 (voice)' } : t)) }));
+      if (c.intent === 'check_scene' && deep) {
+        set((s) => ({ turns: [...s.turns, { id: uid(), role: 'vsi', text: c.reply, chat: { ...c, citations: [], request: null } }] }));
+        if (get().speak) void speakVoice(c.reply);
+        const f = await deep;
+        if (f) {
+          if (f.detailsId) f.detailsPending = true;
+          get().liveFinding(f);
+          if (get().speak && f.spokenReply) void speakVoice(f.spokenReply);
+        } else set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: '', error: 'the check did not complete, please try again' }] }));
+        set({ busy: false });
+        return;
+      }
+      set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: c.reply, chat: c }] }));
+      if (get().speak) void speakVoice(c.reply);
+      if (c.intent === 'report') void get().makeReport('all');
+    } catch (e) {
+      set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: '', error: (e as Error).message }] }));
+    }
+  },
+
+  // V05 report: WCR-style shift report from the live request log + this session's findings (G4)
+  makeReport: async (scope = 'all') => {
+    const findings = get().turns.filter((t) => t.finding).map((t) => compactFinding(t.finding) as Record<string, unknown>);
+    try {
+      const r = await api2.createReport({ demoId: 'all', findings, requestIds: scope === 'session' ? get().myRequestIds : [] });
+      get().addReport(r);
+      return r;
+    } catch (e) {
+      get().notify(`Report failed: ${(e as Error).message}`);
+      return null;
+    }
+  },
+  addReport: (r) => {
+    set((s) => ({ turns: s.view === 'session' ? [...s.turns, { id: uid(), role: 'vsi', text: r.summary, report: r }] : s.turns }));
+    get().notify(`📄 ${r.reportId} ready`);
+    if (get().view !== 'session') set({ reportId: r.reportId });
+  },
+  openReport: (reportId) => set({ reportId }),
+
+  sendProposal: async (turnId) => {
+    const t = get().turns.find((x) => x.id === turnId);
+    const { demoId, asset } = get();
+    const p = t?.chat?.request;
+    if (!t || !p || !demoId || t.requestSent) return;
+    const r = await api2.createRequest({ demoId, assetId: asset?.assetId ?? 'AREA: reported by voice', title: p.title, finding: p.finding,
+      priority: p.priority, actionType: p.actionType, sopLineIds: t.chat?.sopLineIds ?? [], partCodes: [],
+      evidence: `Raised from the V-SI conversation (${t.chat?.language ?? 'any language'}).` });
+    set((s) => ({ requests: { ...s.requests, [r.requestId]: r }, myRequestIds: [...s.myRequestIds, r.requestId],
+      turns: s.turns.map((x) => (x.id === turnId ? { ...x, requestSent: r.requestId } : x)) }));
+    get().notify(`${r.requestId} sent to ${r.approver}`);
   },
 
   send: async (f) => {
@@ -169,7 +256,10 @@ export const useV2 = create<V2State>((set, get) => ({
     set({ toast });
     setTimeout(() => get().toast === toast && set({ toast: null }), 4500);
   },
-  toggleSpeak: () => set((s) => ({ speak: !s.speak })),
+  toggleSpeak: () => {
+    if (get().speak) stopSpeaking();
+    set((s) => ({ speak: !s.speak }));
+  },
   // Gemini Live: stream transcript fragments into the conversation (one open bubble per speaker turn)
   liveText: (role, text) =>
     set((s) => {

@@ -7,7 +7,6 @@ apps/web/tests/
 **/.pytest_cache/
 docs/ux/screenshots/
 Research/
-narrative_deck/
 knowledge/v2/media/test_fixtures/
 knowledge/v2/media/qa/
 knowledge/v2/media/*.wav

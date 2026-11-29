@@ -149,6 +149,42 @@ export interface ReqRecord {
   createdAt: string;
   timeline: { at: string; status: string; by: string; note?: string }[];
 }
+export interface ChatReply {
+  kind: 'chat';
+  transcript: string;
+  language: string;
+  langCode: string;
+  intent: 'greeting' | 'question' | 'next_step' | 'check_scene' | 'raise_request' | 'report' | 'other';
+  reply: string;
+  grounding: 'sop' | 'advisory' | 'none';
+  sopLineIds: string[];
+  citations: Citation[];
+  request: { title: string; finding: string; priority: string; actionType: string } | null;
+  latencyMs: number;
+}
+export interface Report {
+  reportId: string;
+  title: string;
+  kind: string;
+  site: string;
+  shift: string;
+  date: string;
+  createdAt: string;
+  scope: string;
+  preparedBy: string;
+  requestedBy: string;
+  summary: string;
+  summaryModel: string;
+  kpis: { requests: number; approved: number; pending: number; rejected: number; p1: number; avgMinutesToDecision: number | null; findings: number; unsafeOrFault: number };
+  byVertical: { vertical: string; total: number; approved: number; pending: number; rejected: number }[];
+  requests: { requestId: string; vertical: string; title: string; finding: string; priority: string; statusLabel: string; status: string; approver: string;
+    requestedBy: string; createdAt: string; decidedAt: string | null; decidedBy: string | null; minutesToDecision: number | null; evidence: string | null; citations: Citation[] }[];
+  findings: { area?: string; assetId?: string | null; condition?: string; finding?: string; sopLineIds?: string[] }[];
+  recipient: string;
+  link: string;
+  email: { mode: string; to: string; subject: string; note: string };
+  dataNote: string;
+}
 export interface SopDocV2 {
   sopId: string;
   title: string;
@@ -206,6 +242,12 @@ export const api2 = {
         partCodes: string[]; parts: Part[]; question: string }>(`/api/v2/analyze/details/${id}`),
   analyze: (b: { demoId?: string; text: string; lang: string; media?: { mimeType: string; data: string }[]; sampleId?: string }) =>
     j<Finding>('/api/v2/analyze', { method: 'POST', body: JSON.stringify(b) }),
+  assist: (b: { demoId?: string; text: string; lang: string; audio?: { mimeType: string; data: string }; history?: { role: string; text: string }[];
+    lastFinding?: Record<string, unknown> | null; hasCamera?: boolean }) =>
+    j<ChatReply>('/api/v2/assist', { method: 'POST', body: JSON.stringify(b) }),
+  createReport: (b: { demoId?: string; findings?: Record<string, unknown>[]; requestedBy?: string; requestIds?: string[] }) =>
+    j<Report>('/api/v2/reports', { method: 'POST', body: JSON.stringify(b) }),
+  report: (id: string) => j<Report>(`/api/v2/reports/${id}`),
   createRequest: (b: Partial<ReqRecord> & { demoId: string; assetId: string; title: string; finding: string }) =>
     j<ReqRecord>('/api/v2/requests', { method: 'POST', body: JSON.stringify(b) }),
   decide: (id: string, decision: 'approve' | 'reject', by: string) =>

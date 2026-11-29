@@ -90,13 +90,14 @@ export async function startLive(opts: {
 
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return play(e.data as ArrayBuffer);
-    const m = JSON.parse(e.data) as { type: string; role?: 'user' | 'model'; text?: string; message?: string; connectMs?: number; request?: import('./api2').ReqRecord; finding?: import('./api2').Finding };
+    const m = JSON.parse(e.data) as { type: string; role?: 'user' | 'model'; text?: string; message?: string; connectMs?: number; request?: import('./api2').ReqRecord; finding?: import('./api2').Finding; report?: import('./api2').Report };
     if (m.type === 'ready') opts.onState('live', `${m.connectMs} ms`);
     else if (m.type === 'transcript' && m.text) st.liveText(m.role === 'user' ? 'worker' : 'vsi', m.text);
     else if (m.type === 'turn_complete') st.liveTurnEnd();
     else if (m.type === 'request' && m.request) st.addMyRequest(m.request);
     else if (m.type === 'checking') useV2.setState({ busy: true });
     else if (m.type === 'finding' && m.finding) st.liveFinding(m.finding);
+    else if (m.type === 'report' && m.report) st.addReport(m.report);
     else if (m.type === 'tool') useV2.setState({ busy: false });
     else if (m.type === 'interrupted') {
       flush();

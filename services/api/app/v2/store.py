@@ -44,6 +44,7 @@ class Store:
     def __init__(self) -> None:
         self.mode = MODE
         self.data: dict[str, dict] = {}
+        self.docs: dict[str, dict[str, dict]] = {}
         self._db = None
         self._bq = None
         self._watch = None
@@ -111,6 +112,25 @@ class Store:
 
     def get(self, rid: str) -> dict | None:
         return self.data.get(rid)
+
+    # ------------------------------------------------------------------ other documents (reports)
+    def put_doc(self, collection: str, doc_id: str, doc: dict) -> None:
+        self.docs.setdefault(collection, {})[doc_id] = doc
+        if self._db is not None:
+            try:
+                self._db.collection(collection).document(doc_id).set(doc)
+            except Exception as e:  # noqa: BLE001
+                log.warning("store: firestore %s write failed (%s)", collection, e)
+
+    def get_doc(self, collection: str, doc_id: str) -> dict | None:
+        d = self.docs.get(collection, {}).get(doc_id)
+        if d is None and self._db is not None:  # written by another instance
+            try:
+                snap = self._db.collection(collection).document(doc_id).get()
+                d = snap.to_dict() if snap.exists else None
+            except Exception as e:  # noqa: BLE001
+                log.warning("store: firestore %s read failed (%s)", collection, e)
+        return d
 
     def all(self) -> list[dict]:
         return sorted(self.data.values(), key=lambda x: x["createdAt"], reverse=True)

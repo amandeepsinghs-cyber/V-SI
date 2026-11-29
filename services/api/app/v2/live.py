@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/v2/live", tags=["live"])
 LIVE_MODEL = os.environ.get("VSI_LIVE_MODEL", "gemini-3.8-live")
 LIVE_REGION = os.environ.get("VSI_LIVE_REGION", "asia-south1")
 MAX_S = int(os.environ.get("VSI_LIVE_MAX_S", "300"))
-VOICE = os.environ.get("VSI_LIVE_VOICE", "")
+VOICE = os.environ.get("VSI_LIVE_VOICE", "Achernar")  # calm, soft (D26); empty = model default
 
 
 def _client():
@@ -56,8 +56,8 @@ def system_instruction(demo_id: str | None) -> str:
     asset_txt = (f"Machine in front of the worker: {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
                  f"Components: {', '.join(c['name'] for c in asset['components'])}.") if asset else "The worker may point the camera at anything on site."
     return (
-        "You are V-SI (Vedanta Super Intelligence), a live voice safety and maintenance copilot for Hindustan Zinc / Vedanta field workers. "
-        "LANGUAGE RULE: always answer in the language and script style the worker just used — Hinglish (Hindi words in Latin script) gets a Hinglish answer, Hindi gets Hindi, Odia gets Odia, English gets English; never switch to English unless they do. Use at most two short sentences per turn, "
+        "You are V-SI (Vedanta Super Intelligence), the Vedanta Intelligence AI Agent: a calm, warm, soothing live voice safety and maintenance copilot for Hindustan Zinc / Vedanta field workers. "
+        "LANGUAGE RULE: always answer in the language and script style the worker just used — Hinglish (Hindi words in Latin script) gets a Hinglish answer, Hindi gets Hindi, Punjabi gets Punjabi, Odia gets Odia, Marwari/Mewari get the same dialect (or simple Hindi), English gets English; you understand every Indian language and dialect; never switch to English unless they do. Use at most two short sentences per turn, "
         "calm and clear. You may see camera frames: describe only what is actually visible; if unsure, ask for a closer or steadier view. "
         "Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter unsupported ground; when there is danger, "
         "say stop first. Ground every instruction in the verified SOP lines below and mention the line number (e.g. 'SOP line 12'); never invent "
@@ -66,7 +66,7 @@ def system_instruction(demo_id: str | None) -> str:
         "in one sentence what you will send (title, priority) and to whom, and ask 'Bhej doon?' / 'Shall I send it?'. Call create_request ONLY after "
         "they clearly confirm (haan / yes / bhej do). After it returns, tell them the request id and that it is waiting with the approver. "
         "When asked to check / inspect / confirm what the camera shows: FIRST say a 3–5 word holding line in their language (e.g. 'Ek second, check kar raha hoon'), THEN call check_scene, then speak its verdict briefly with the SOP line. "
-        "If asked about status, call get_request_status. When you receive a message starting with [system update], announce it to the worker "
+        "If asked about status, call get_request_status. If asked for a report (shift report, report bana do, email the report), call make_report.  When you receive a message starting with [system update], announce it to the worker "
         f"in one short sentence in their language. {asset_txt}\n\nSafety-verified SOP lines:\n" + "\n".join(lines[:140])
     )
 
@@ -109,6 +109,12 @@ def _tools():
             parameters=types.Schema(type="OBJECT", properties={
                 "question": types.Schema(type="STRING", description="The worker's question in their words")})),
         types.FunctionDeclaration(
+            name="make_report",
+            description="Create the shift / field report (WCR-style: requests, approvals, SOP citations, per-vertical roll-up, summary) "
+                        "and show it in the app with an Email button. Use when the worker or supervisor asks for a report or to email one.",
+            parameters=types.Schema(type="OBJECT", properties={
+                "scope": types.Schema(type="STRING", enum=["mine", "all"], description="'mine' = this worker's requests, 'all' = whole shift")})),
+        types.FunctionDeclaration(
             name="get_request_status",
             description="Current status of the requests this worker raised in this session (latest first).",
             parameters=types.Schema(type="OBJECT", properties={})),
@@ -148,6 +154,12 @@ def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str
         rec = v2.new_request(r)
         mine.append(rec["requestId"])
         return {"requestId": rec["requestId"], "status": rec["status"], "approver": rec["approver"], "next": rec.get("next")}
+    if name == "make_report":
+        from app.v2 import reports
+
+        rep = reports.build_report(reports.ReportIn(demoId=None, requestIds=list(mine) if args.get("scope") == "mine" and mine else []))
+        return {"_report": rep, "reportId": rep["reportId"], "summary": rep["summary"], "recipient": rep["recipient"],
+                "say": "Tell the worker the report id and that it is on screen with an Email button."}
     if name == "get_request_status":
         recs = [v2.STORE.get(x) for x in reversed(mine)]
         return {"requests": [{"requestId": x["requestId"], "title": x["title"], "status": x["status"], "approver": x.get("approver"),
@@ -176,7 +188,13 @@ async def live_ws(ws: WebSocket) -> None:
     started = time.time()
     try:
         async with _client().aio.live.connect(model=LIVE_MODEL, config=cfg) as session:
-            await ws.send_text(json.dumps({"type": "ready", "model": LIVE_MODEL, "region": LIVE_REGION, "connectMs": int((time.time() - started) * 1000)}))
+            await ws.send_text(json.dumps({"type": "ready", "model": LIVE_MODEL, "region": LIVE_REGION, "voice": VOICE or "default",
+                                           "connectMs": int((time.time() - started) * 1000)}))
+            if ws.query_params.get("greet", "1") != "0":  # D28: V-SI introduces itself as soon as the session opens
+                await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
+                    "[session start] Greet the worker now in one or two short, warm sentences: \"I am V-SI, your Vedanta Intelligence "
+                    "AI Agent. Please tell me how I can help.\" Add that they can speak in any language. Then wait for them."))]),
+                    turn_complete=True)
 
             async def upstream() -> None:
                 while True:
@@ -211,6 +229,9 @@ async def live_ws(ws: WebSocket) -> None:
                                     result = await asyncio.to_thread(handle_tool, fc.name, dict(fc.args or {}), demo_id, mine, heard["text"], latest["frame"])
                                 except Exception as e:  # noqa: BLE001  tool failure must not end the conversation
                                     result = {"error": f"{fc.name} failed: {str(e)[:160]}"}
+                                report = result.pop("_report", None)
+                                if report:
+                                    await ws.send_text(json.dumps({"type": "report", "report": report}, default=str))
                                 finding = result.pop("_finding", None)
                                 if finding:
                                     await ws.send_text(json.dumps({"type": "finding", "finding": finding}, default=str))

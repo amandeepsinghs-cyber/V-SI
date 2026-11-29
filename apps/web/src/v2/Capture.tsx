@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { blobToBase64, toWav } from './api2';
 import { useV2 } from './store2';
-import { canListen, listen } from '../lib/voice';
+import { recordSpeech, stopSpeaking, type Recorder } from './voice2';
 import { startLive, type LiveHandle } from './live';
 
 type Mode = 'idle' | 'camera' | 'recording-video' | 'recording-audio';
@@ -11,30 +11,45 @@ let frameGrabber: (() => string | null) | null = null;
 
 /** Talk/Show bar: mic (voice question), record video+sound, record sound, photo, upload, type. */
 export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () => void }) {
-  const { ask, busy, lang } = useV2();
+  const { ask, busy, talk } = useV2();
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
+  const [level, setLevel] = useState(0);
+  const recRef = useRef<Recorder | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => () => recRef.current?.cancel(), []);
 
+  // typed question -> conversation (any language); with the camera on, the current frame goes along for a deep check
   const submit = async (t: string) => {
     if (busy) return;
     onStart?.();
     setText('');
-    const frame = frameGrabber?.();
-    if (frame) await ask({ text: t, media: [{ mimeType: 'image/jpeg', data: frame }], mediaLabel: '📷 Live frame' });
-    else await ask({ text: t });
+    await talk({ text: t, frame: frameGrabber?.() ?? null });
   };
 
-  const mic = () => {
-    if (listening || !canListen()) {
-      if (!canListen()) useV2.getState().notify('Voice input needs Chrome. Type or use Gemini Live (next phase).');
+  // D27: tap to speak in ANY language (Punjabi, Hindi, Odia …): the recording goes to Gemini, not the browser speech engine.
+  // Stops by itself after a short pause, or tap again to send.
+  const mic = async () => {
+    if (listening) {
+      recRef.current?.stop();
       return;
     }
+    if (busy) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      useV2.getState().notify('The microphone needs HTTPS. Type your question instead.');
+      return;
+    }
+    stopSpeaking();
     setListening(true);
-    listen(lang, (t, final) => {
-      setText(t);
-      if (final) void submit(t);
-    }, () => setListening(false));
+    recRef.current = await recordSpeech(setLevel, (wav, err) => {
+      setListening(false);
+      setLevel(0);
+      recRef.current = null;
+      if (err) useV2.getState().notify(err);
+      if (!wav) return;
+      onStart?.();
+      void talk({ audio: wav, frame: frameGrabber?.() ?? null });
+    });
   };
 
   const onFile = async (f?: File) => {
@@ -52,11 +67,14 @@ export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () 
 
   return (
     <div className={`talkbar${big ? ' big' : ''}`}>
-      <button type="button" className={`tb-btn mic${listening ? ' on' : ''}`} onClick={mic} title="Speak (any language)" aria-label="Speak">🎙</button>
+      <button type="button" className={`tb-btn mic${listening ? ' on' : ''}`} onClick={() => void mic()} title="Speak in any language (tap again to send)"
+        aria-label={listening ? 'Stop and send' : 'Speak'} style={listening ? { boxShadow: `0 0 0 ${2 + Math.round(level * 10)}px rgba(26,115,232,.25)` } : undefined}>
+        {listening ? '■' : '🎙'}
+      </button>
       <input
         className="tb-input"
         value={text}
-        placeholder={big ? 'Ask V-SI anything, in any language, or show it a machine…' : 'Ask about what you see or hear…'}
+        placeholder={listening ? 'Listening… speak in any language' : big ? 'Ask V-SI anything, in any language, or show it a machine…' : 'Ask or speak in any language…'}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && text.trim() && void submit(text)}
       />
@@ -223,6 +241,50 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoLive]);
 
+  // G6 (V07 phone sensors, light): hold the phone on the guard / bearing housing for 8 s; the accelerometer summary goes to V-SI.
+  const canVibe = typeof window !== 'undefined' && 'DeviceMotionEvent' in window && navigator.maxTouchPoints > 0;
+  const [vibe, setVibe] = useState(0);
+  const vibration = async () => {
+    const DM = (window as unknown as { DeviceMotionEvent: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
+    if (DM.requestPermission && (await DM.requestPermission().catch(() => 'denied')) !== 'granted') {
+      setErr('Motion sensor permission denied.');
+      return;
+    }
+    const xs: number[] = [];
+    const t0 = performance.now();
+    const on = (e: DeviceMotionEvent) => {
+      const a = e.acceleration ?? e.accelerationIncludingGravity;
+      if (a && a.x != null && a.y != null && a.z != null) xs.push(Math.hypot(a.x, a.y, a.z));
+    };
+    window.addEventListener('devicemotion', on);
+    setVibe(8);
+    const iv = window.setInterval(() => setVibe((v) => Math.max(0, v - 1)), 1000);
+    await new Promise((r) => setTimeout(r, 8000));
+    window.removeEventListener('devicemotion', on);
+    window.clearInterval(iv);
+    setVibe(0);
+    const secs = (performance.now() - t0) / 1000;
+    if (xs.length < 40) {
+      setErr('No motion-sensor data on this device. Use 🔊 Sound or 🎥 Record instead.');
+      return;
+    }
+    const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const d = xs.map((v) => v - mean);
+    const rms = Math.sqrt(d.reduce((a, b) => a + b * b, 0) / d.length);
+    const peak = Math.max(...d.map(Math.abs));
+    const fs = xs.length / secs;
+    let best = { f: 0, p: 0 };
+    for (let f = 1; f < fs / 2; f += 0.5) {
+      let re = 0, im = 0;
+      d.forEach((v, i) => { re += v * Math.cos((2 * Math.PI * f * i) / fs); im -= v * Math.sin((2 * Math.PI * f * i) / fs); });
+      const pw = re * re + im * im;
+      if (pw > best.p) best = { f, p: pw };
+    }
+    await useV2.getState().talk({ text: `Phone vibration reading (accelerometer held against the machine for ${secs.toFixed(0)} s, ${fs.toFixed(0)} Hz sampling): ` +
+      `RMS ${rms.toFixed(2)} m/s², peak ${peak.toFixed(2)} m/s², dominant ${best.f.toFixed(1)} Hz. Phone sensors are indicative only, not a calibrated vibration probe. ` +
+      `Is this normal for this machine and what should I do?` });
+  };
+
   const recording = mode === 'recording-video' || mode === 'recording-audio';
   return (
     <div className="stage">
@@ -234,17 +296,17 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
         ) : preview ? (
           <video src={preview} controls playsInline />
         ) : sampleImage ? (
-          <img key={sampleImage} src={sampleImage} alt="Sample invoice" className="doc-img" />
+          <img key={sampleImage} src={sampleImage} alt="Sample" className={sampleImage.includes('/commercial/') ? 'doc-img' : 'scene-img'} />
         ) : sampleUrl ? (
           <video key={sampleUrl} src={sampleUrl} controls playsInline loop />
         ) : (
           <div className="stage-empty">
             <div className="stage-empty-icon">◎</div>
-            <div>Point at the machine or work area, or pick a sample clip</div>
+            <div>Talk to V-SI in any language · show it a machine, a sound or a document</div>
           </div>
         )}
         {mode !== 'idle' && !preview && !recording && <div className="live-badge">● LIVE</div>}
-        {!(mode !== 'idle' && !preview) && !preview && sampleImage && <div className="sample-badge">Synthetic demo invoice</div>}
+        {!(mode !== 'idle' && !preview) && !preview && sampleImage && <div className="sample-badge">{sampleImage.includes('/commercial/') ? 'Synthetic demo invoice' : 'AI-generated sample photo · not a real site'}</div>}
         {!(mode !== 'idle' && !preview) && !preview && !sampleImage && sampleUrl && <div className="sample-badge">AI-generated sample · not a real recording</div>}
         {recording && <div className="rec-badge">● REC {secs}s · {mode === 'recording-audio' ? 'sound' : 'video + sound'}</div>}
         {busy && <span className="scan-line" />}
@@ -257,10 +319,15 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
           title="Talk with V-SI in real time (Gemini Live): it sees through the camera, answers by voice, checks and raises requests when you say so.">
           {live ? `■ Stop live ${live.state === 'speaking' ? '· speaking' : live.state === 'connecting' ? '· connecting' : live.state === 'error' ? '· error' : ''} ${Math.floor((Date.now() - live.t0) / 1000)}s` : '🎙 Talk live'}
         </button>
-        <button type="button" className="cap-btn" onClick={() => void startCamera()} disabled={busy || recording}>◎ Camera</button>
-        <button type="button" className="cap-btn primary" onClick={() => void record(false)} disabled={busy || recording}>🎥 Record 8 s</button>
-        <button type="button" className="cap-btn" onClick={() => void record(true)} disabled={busy || recording}>🔊 Sound 8 s</button>
-        <button type="button" className="cap-btn" onClick={() => void photo()} disabled={busy || recording}>📷 Photo</button>
+        <button type="button" className="cap-btn" onClick={() => void startCamera()} disabled={busy || recording}>◎<span className="lbl"> Camera</span></button>
+        <button type="button" className="cap-btn primary" onClick={() => void record(false)} disabled={busy || recording}>🎥<span className="lbl"> Record 8 s</span></button>
+        <button type="button" className="cap-btn" onClick={() => void record(true)} disabled={busy || recording}>🔊<span className="lbl"> Sound 8 s</span></button>
+        <button type="button" className="cap-btn" onClick={() => void photo()} disabled={busy || recording}>📷<span className="lbl"> Photo</span></button>
+        {canVibe && (
+          <button type="button" className="cap-btn" onClick={() => void vibration()} disabled={busy || recording || vibe > 0} title="Hold the phone on the machine for 8 s">
+            📳<span className="lbl">{vibe > 0 ? ` ${vibe}s` : ' Vibration'}</span>
+          </button>
+        )}
 
       </div>
     </div>

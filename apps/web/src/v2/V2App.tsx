@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DeviceFrame } from '../shell/DeviceFrame';
 import { isPhoneViewport, resolveView, useUi } from '../state/ui';
-import { Approvals, DocViewer, Home, Session } from './Screens';
+import { Approvals, DocViewer, Home, ReportView, Session } from './Screens';
 import { useV2 } from './store2';
 import './v2.css';
 
@@ -51,7 +51,7 @@ function Body({ mobile }: { mobile: boolean }) {
           <div className="demo-notice">Demo environment · synthetic Vedanta-style records · sample clips are AI-generated · live captures are analysed in real time</div>
         )}
         {view === 'session' && <Session mobile={mobile} />}
-        {view === 'approvals' && <Approvals />}
+        {view === 'approvals' && <Approvals mobile={mobile} />}
       </main>
       {mobile && (
         <nav className="v2-tabs">
@@ -61,6 +61,7 @@ function Body({ mobile }: { mobile: boolean }) {
         </nav>
       )}
       <DocViewer />
+      <ReportView />
     </div>
   );
 }

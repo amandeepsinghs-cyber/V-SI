@@ -5,7 +5,7 @@ Stage B: swap the stub bodies for ADK agents; the contracts stay the same.
 """
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import kb, seed
@@ -13,6 +13,8 @@ from app.live.api import router as live_router
 from app.v2 import api as v2api
 from app.v2.api import router as v2_router
 from app.v2.live import router as v2_live_router
+from app.v2.assist import router as v2_assist_router
+from app.v2.reports import router as v2_reports_router
 from app.config import settings
 from app.contracts import (
     ApproveRequest,
@@ -32,8 +34,18 @@ app = FastAPI(title="V-SI API", version=VERSION)
 app.include_router(live_router)
 app.include_router(v2_router)
 app.include_router(v2_live_router)
+app.include_router(v2_assist_router)
+app.include_router(v2_reports_router)
 if (settings.knowledge_dir / "v2").exists():
     app.mount("/kb2", StaticFiles(directory=settings.knowledge_dir / "v2"), name="kb2")
+# Narrative deck (V04/V06 · build.md §G5): same origin, behind the same IAP sign-in, embeds the live app.
+_DECK = settings.knowledge_dir.parent / "narrative_deck"
+if _DECK.exists():
+    @app.get("/deck", include_in_schema=False)
+    def deck_slash() -> RedirectResponse:  # relative CSS/JS paths need the trailing slash
+        return RedirectResponse("/deck/")
+
+    app.mount("/deck", StaticFiles(directory=_DECK, html=True), name="deck")
 USE_KB = kb.available()
 if USE_KB:
     app.mount("/kb/scenes", StaticFiles(directory=settings.knowledge_dir / "scenes"), name="kb-scenes")

@@ -17,6 +17,7 @@ COPY services/api/ services/api/
 COPY persona_system/data/vsi_runtime_manifest.json persona_system/data/
 COPY app/synthetic_kb/ app/synthetic_kb/
 COPY knowledge/ knowledge/
+COPY narrative_deck/ narrative_deck/
 COPY apps/web/dist/ apps/web/dist/
 WORKDIR /srv/services/api
 CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

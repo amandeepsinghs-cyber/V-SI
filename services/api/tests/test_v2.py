@@ -30,7 +30,7 @@ def test_v2_only_qa_passed_samples_offered() -> None:
         return
     for demo in client.get("/api/v2/demos").json()["demos"]:
         for s in demo["samples"]:
-            if s.get("kind") == "document":
+            if s.get("kind") in ("document", "photo"):  # invoices / OPEN sample photos are QA-checked separately
                 continue
             m = next(x for x in v2.media() if x["id"] == s["id"])
             assert v2._usable(m)

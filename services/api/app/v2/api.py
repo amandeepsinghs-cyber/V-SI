@@ -68,6 +68,12 @@ def media() -> list[dict]:
     return m if isinstance(m, list) else (m.get("clips") or m.get("media") or [])
 
 
+def open_photos() -> list[dict]:
+    """AI sample photos for the OPEN live check (spill / rail / leak scenes; gaps.md G-10). Labelled in the app."""
+    f = V2 / "media" / "open_photos" / "open_photos.json"
+    return json.loads(f.read_text(encoding="utf-8")).get("photos", []) if f.exists() else []
+
+
 def available() -> bool:
     return (V2 / "assets" / "assets_v2.json").exists() and (V2 / "demos" / "demos.json").exists()
 
@@ -161,6 +167,10 @@ def demos() -> dict:
                   "videoUrl": f"/kb2/media/{Path(m['file']).name}" if m.get("file") else None,
                   "posterUrl": f"/kb2/media/{Path(m['poster']).name}" if m.get("poster") else None}
                  for m in media() if m.get("useCase") == d["demoId"] and _usable(m)]
+        if d["demoId"] == "OPEN":
+            clips += [{"id": ph["id"], "label": ph["label"], "condition": (ph.get("expected") or {}).get("condition"), "kind": "photo",
+                       "videoUrl": None, "imageUrl": f"/kb2/media/open_photos/{ph['file']}", "posterUrl": f"/kb2/media/open_photos/{ph['file']}"}
+                      for ph in open_photos()]
         asset_name = k["assets"][d["assetId"]]["name"] if d.get("assetId") in k["assets"] else "Anything you point at"
         out.append({**d, "assetName": asset_name, "samples": clips})
     return {"demos": out, "modelAnalyze": genai.ANALYZE_MODEL, "frameModel": genai.FRAME_MODEL,
@@ -319,6 +329,19 @@ DOC_SYSTEM = (
     "Ground the decision ONLY in the AP SOP lines provided (cite at most 3 exact lineIds). Reply to the worker (spokenReply) in the SAME "
     "language they used (Hindi/Hinglish if they wrote Hindi in Latin script), max 3 short sentences."
 )
+# PR.4c: two-phase invoice check — phase A reads only the fields the rules engine needs (+ short verdict/spoken reply);
+# phase B adds issues, steps and the remaining header fields. The rules engine decides on phase-A fields either way.
+DOC_VERDICT_SCHEMA = (
+    'Return ONLY JSON (FAST read; keep it short): {"extracted": {"invoiceNo": str|null, "vendorName": str|null, "poNo": str|null, '
+    '"item": str|null, "uom": str|null, "qty": number|null, "rateInr": number|null, "totalInr": number|null, "period": str|null}, '
+    '"decision": "approve"|"hold"|"uncertain", "finding": str (≤ 20 words), "confidence": number, "sopLineIds": [str] (≤ 3), '
+    '"spokenReply": str (≤ 2 short sentences, worker\'s language), "language": str}'
+)
+DOC_DETAIL_SCHEMA = (
+    'The verdict and rule checks below are FINAL. Return ONLY JSON: {"issues": [str] (≤ 3, each ≤ 14 words), '
+    '"steps": [str] (≤ 3 next steps for the billing executive, ≤ 14 words each), "vendorGstin": str|null, "taxableInr": number|null, '
+    '"gstInr": number|null}'
+)
 DOC_SCHEMA = (
     'Return ONLY JSON: {"extracted": {"invoiceNo": str|null, "vendorName": str|null, "vendorGstin": str|null, "poNo": str|null, '
     '"item": str|null, "uom": str|null, "qty": number|null, "rateInr": number|null, "taxableInr": number|null, "gstInr": number|null, '
@@ -385,7 +408,9 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
     question = req.text or "Can this invoice go for payment?"
     ctx = {"sopLines": [f"{ln['lineId']}: {ln['text']}" for ln in lines], "records": records}
     caps = " LENGTH LIMITS: finding ≤ 30 words; issues ≤ 3 items; steps ≤ 3 items of ≤ 14 words; spokenReply ≤ 2 short sentences." if COMPACT else ""
-    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nRecords:\n{json.dumps(ctx, ensure_ascii=False)}\n\n{DOC_SCHEMA}{caps}"})
+    doc_core = f"Worker question (language hint: {req.lang}): {question}\n\nRecords:\n{json.dumps(ctx, ensure_ascii=False)}\n\n"
+    media_only = list(parts)
+    parts.append({"text": doc_core + (DOC_VERDICT_SCHEMA if TWO_PHASE else DOC_SCHEMA + caps)})
     started = dt.datetime.now(dt.timezone.utc)
     try:
         out = genai.generate_json(parts, DOC_SYSTEM, model=genai.ANALYZE_MODEL)
@@ -417,6 +442,13 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
         out["spokenReply"] = out["finding"]
     out["steps"] = (out.get("steps") or [])[:5]
     out["model"], out["source"], out["timing"] = genai.ANALYZE_MODEL, "live", timing
+    if TWO_PHASE:
+        verdict = {"extracted": ex, "decision": "hold" if hold else "approve", "checks": checks, "finding": out.get("finding")}
+        did = uuid.uuid4().hex[:12]
+        _DETAILS[did] = (time.time(), _DETAIL_POOL.submit(
+            genai.generate_json, media_only + [{"text": doc_core + f"Verdict: {json.dumps(verdict, ensure_ascii=False)}\n\n" + DOC_DETAIL_SCHEMA}],
+            DOC_SYSTEM, genai.ANALYZE_MODEL))
+        out["detailsId"] = did
     STORE.log_timing({"at": _now(), "demo_id": "D5", "input": "sample-document" if req.sampleId else "live-capture", "model": genai.ANALYZE_MODEL,
                       "latency_ms": int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000),
                       "model_ms": (timing or {}).get("modelMs"), "prompt_tokens": (timing or {}).get("promptTokens"),
@@ -461,13 +493,17 @@ def analyze_core(req: AnalyzeIn) -> dict:
     k = kb()
     # PR.1: start retrieval immediately (parallel to media decoding); skip it for single live-check frames, where the
     # general hazard SOP is already in context and every second counts.
-    frame_only = req.demoId == "OPEN" and bool(req.media) and all(m.mimeType.startswith("image/") for m in req.media)
+    photo = next((ph for ph in open_photos() if ph["id"] == req.sampleId), None) if req.sampleId else None
+    frame_only = req.demoId == "OPEN" and (bool(photo) or (bool(req.media) and all(m.mimeType.startswith("image/") for m in req.media)))
     _q = (req.text or "What is this and is it OK? What should I do?")
     ret_future = None if frame_only else _RET_POOL.submit(retrieval.retrieve, _q if req.text else f"{_q} {req.demoId or ''}", req.demoId)
     parts: list[dict] = []
     media_items = list(req.media)
     cache_key = None
-    if req.sampleId:
+    if photo:
+        media_items = [MediaIn(mimeType="image/jpeg", data=base64.b64encode((V2 / "media" / "open_photos" / photo["file"]).read_bytes()).decode())]
+        cache_key = hashlib.sha1(f"{req.sampleId}|{req.text}|{req.lang}".encode()).hexdigest()
+    elif req.sampleId:
         m = next((x for x in media() if x["id"] == req.sampleId), None)
         if not m:
             raise HTTPException(404, "unknown sample")
@@ -584,7 +620,9 @@ async def analyze_details(did: str) -> dict:
     return {"seen": (d.get("seen") or [])[:3], "heard": (d.get("heard") or [])[:3], "steps": (d.get("steps") or [])[:3],
             "identifiedBy": (d.get("identifiedBy") or [])[:3], "assetConfidence": d.get("assetConfidence"),
             "dronaId": drona["cardId"] if drona else None, "drona": drona, "partCodes": codes, "parts": [k["parts"][p] for p in codes],
-            "question": d.get("question") or "", "timing": d.get("_usage")}
+            "question": d.get("question") or "", "timing": d.get("_usage"),
+            **({"issues": (d.get("issues") or [])[:3], "extractedExtra": {x: d.get(x) for x in ("vendorGstin", "taxableInr", "gstInr")}}
+               if "issues" in d else {})}
 
 
 # --------------------------------------------------------------------------- requests & approvals (real time)

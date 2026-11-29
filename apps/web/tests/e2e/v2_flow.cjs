@@ -117,7 +117,7 @@ async function step(name, fn) {
     await w.keyboard.press('m');
     await w.waitForSelector('.device-bezel .v2.m', { timeout: 5000 });
     await w.waitForTimeout(400);
-    const box = await w.$eval('.device-bezel .sess-scroll', (el) => el.getBoundingClientRect().width);
+    const box = await w.$eval('.device-bezel .sess.m', (el) => el.getBoundingClientRect().width);
     if (box < 250) throw new Error(`mobile session content too narrow (${box}px)`);
     await shot(w, 'v2_08_mobile_session');
     await w.click('.v2-tabs button:has-text("Home")');

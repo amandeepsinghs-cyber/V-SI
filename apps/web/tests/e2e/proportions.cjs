@@ -13,7 +13,9 @@ const BASE = process.env.VSI_BASE ?? 'http://127.0.0.1:8080';
     const url = name.startsWith('laptop') ? `${BASE}/?view=mobile&demo=D2` : `${BASE}/?demo=D2`;
     await p.goto(url);
     await p.waitForSelector('.v2.m', { timeout: 15000 });
-    await p.click('.samples .chip');
+    // one-screen mobile layout (D25) uses a sample dropdown; desktop uses chips
+    if (await p.$('.m-sample-select')) await p.selectOption('.m-sample-select', { index: 1 });
+    else await p.click('.samples .chip');
     await p.waitForTimeout(800);
     const m = await p.evaluate(() => {
       const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height) }; };
