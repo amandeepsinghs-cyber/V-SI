@@ -1,3 +1,4 @@
+import json
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -92,3 +93,16 @@ def test_v2_request_follow_up_label_per_demo() -> None:
     assert r["doneLabel"].startswith("permit re-verified") and r["requestedBy"].startswith("P24")
     r5 = client.post("/api/v2/requests", json={"demoId": "D5", "assetId": "INV/1", "title": "Hold", "finding": "rate", "actionType": "invoice_hold"}).json()
     assert "on hold" in r5["doneLabel"]
+
+
+def test_v2_previous_finding_never_leaks_into_analysis_context() -> None:
+    """A fault finding on one session must not turn the next analysis's telemetry into alarms."""
+    v2._FAULT_STATE["CV-12"] = True
+    try:
+        ctx, _ = v2._context("D1")
+        sig = json.loads(ctx)["liveSignals_CV-12"]
+        baseline = [{s["signal"]: s["value"]} for s in v2.signals(v2.kb()["assets"]["CV-12"], False)]
+        assert [list(x) for x in sig] == [list(x) for x in baseline]
+        assert all(abs(list(a.values())[0] - list(b.values())[0]) < 5 for a, b in zip(sig, baseline))
+    finally:
+        v2._FAULT_STATE.pop("CV-12", None)

@@ -12,6 +12,7 @@ from app import kb, seed
 from app.live.api import router as live_router
 from app.v2 import api as v2api
 from app.v2.api import router as v2_router
+from app.v2.live import router as v2_live_router
 from app.config import settings
 from app.contracts import (
     ApproveRequest,
@@ -30,6 +31,7 @@ VERSION = "0.4.0"
 app = FastAPI(title="V-SI API", version=VERSION)
 app.include_router(live_router)
 app.include_router(v2_router)
+app.include_router(v2_live_router)
 if (settings.knowledge_dir / "v2").exists():
     app.mount("/kb2", StaticFiles(directory=settings.knowledge_dir / "v2"), name="kb2")
 USE_KB = kb.available()

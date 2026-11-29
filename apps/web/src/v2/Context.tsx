@@ -241,7 +241,7 @@ export function FindingCard({ f }: { f: Finding }) {
           )}
         </div>
       )}
-      <div className="f-meta mono">{f.input === 'ai-sample' ? 'AI sample clip' : f.input === 'sample-document' ? 'Synthetic sample invoice' : f.input === 'live-capture' ? 'Live capture' : 'Question'} · {f.model} · {f.source === 'live' ? `${(f.latencyMs / 1000).toFixed(1)} s` : 'cached sample result'} · identified via {f.identifiedBy.join(', ') || 'context'}</div>
+      <div className="f-meta mono">{f.input === 'ai-sample' ? 'AI sample clip' : f.input === 'sample-document' ? 'Synthetic sample invoice' : f.input === 'live-capture' ? 'Live capture' : 'Question'} · {f.model} · {f.source === 'live' ? `${(f.latencyMs / 1000).toFixed(1)} s` : 'cached sample result'} · identified via {f.identifiedBy.join(', ') || 'context'}{f.retrieval?.used ? ` · Vector Search ${f.retrieval.hits.length} hits ${((f.retrieval.totalMs ?? 0) / 1000).toFixed(1)} s` : ''}</div>
     </div>
   );
 }

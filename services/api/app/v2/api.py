@@ -30,7 +30,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.v2 import genai
+from app.v2 import genai, retrieval
+from app.v2.store import STORE
 
 V2 = settings.knowledge_dir / "v2"
 router = APIRouter(prefix="/api/v2", tags=["v2"])
@@ -243,7 +244,9 @@ def _context(demo_id: str | None) -> tuple[str, list[str]]:
         ctx["pastFixes"] += [{x: d[x] for x in ("cardId", "assetId", "componentId", "symptom", "rootCause", "verifiedFix")}
                              for d in k["drona"] if d["assetId"] == aid]
         ctx["parts"] += [k["parts"][c["partCode"]] for c in a["components"] if c.get("partCode") in k["parts"]]
-        ctx["liveSignals_" + aid] = [{s["signal"]: s["value"]} for s in signals(a, _FAULT_STATE.get(aid, False))]
+        # Baseline telemetry only: the shared UI fault flag (set by a previous finding) must never feed back into a new
+        # analysis — that leaked one session's verdict into the next (found by the 2026-11-29 A/B regression).
+        ctx["liveSignals_" + aid] = [{s["signal"]: s["value"]} for s in signals(a, False)]
     return json.dumps(ctx, ensure_ascii=False), line_ids
 
 
@@ -413,9 +416,20 @@ def analyze(req: AnalyzeIn, request: Request) -> dict:
         parts.append({"inlineData": {"mimeType": mi.mimeType, "data": mi.data}})
     question = req.text or "What is this and is it OK? What should I do?"
     ctx, line_ids = _context(req.demoId)
-    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nV-SI knowledge context:\n{ctx}\n\n{SCHEMA}"})
+    started = dt.datetime.now(dt.timezone.utc)  # latency includes retrieval
+    # Vector Search retrieval (fail-open): extra verified evidence beyond the curated demo context
+    ret = retrieval.retrieve(question if req.text else f"{question} {req.demoId or ''}", req.demoId)
+    kb_lines = {ln["lineId"] for s_ in k["sops"].values() if s_.get("reviewStatus") == "verified" for ln in s_["lines"]}
+    evidence = []
+    for h in (ret or {}).get("hits", []):
+        cite = [x for x in h["lineIds"] if x in kb_lines]
+        line_ids += [x for x in cite if x not in line_ids]
+        evidence.append({"chunkId": h["chunkId"], "type": h["docType"], "title": h["title"], "section": h["section"], "citableLineIds": cite,
+                         "text": h["text"]})
+    ev_txt = (f"\n\nRetrieved evidence (Vector Search, verified only; cite lineIds exactly, DRONA cardIds as dronaId):\n"
+              f"{json.dumps(evidence, ensure_ascii=False)}") if evidence else ""
+    parts.append({"text": f"Worker question (language hint: {req.lang}): {question}\n\nV-SI knowledge context:\n{ctx}{ev_txt}\n\n{SCHEMA}"})
 
-    started = dt.datetime.now(dt.timezone.utc)
     source = "live"
     model = genai.ANALYZE_MODEL
     try:
@@ -451,12 +465,14 @@ def analyze(req: AnalyzeIn, request: Request) -> dict:
     out["source"] = source
     out["input"] = "ai-sample" if req.sampleId else ("live-capture" if req.media else "text")
     out["latencyMs"] = int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000)
+    out["retrieval"] = None if ret is None else {"used": bool(evidence), "hits": [{"chunkId": e["chunkId"], "type": e["type"], "title": e["title"]} for e in evidence],
+                                                 "embedMs": ret.get("embedMs"), "searchMs": ret.get("searchMs"), "totalMs": ret.get("totalMs"),
+                                                 "error": ret.get("error"), "region": ret.get("region")}
     return out
 
 
 # --------------------------------------------------------------------------- requests & approvals (real time)
-REQUESTS: dict[str, dict] = {}
-_SUBSCRIBERS: list[asyncio.Queue] = []
+_SUBSCRIBERS: list[asyncio.Queue] = []  # SSE clients on this instance; Firestore listener fans out changes from all instances
 
 
 class RequestIn(BaseModel):
@@ -488,8 +504,18 @@ def _publish(event: dict) -> None:
         q.put_nowait(event)
 
 
+def _ensure_store() -> None:
+    STORE.start(asyncio.get_running_loop(), lambda rec: _publish({"type": "request", "request": rec}))
+
+
+def _save(rec: dict) -> None:
+    STORE.put(json.loads(json.dumps(rec)))  # snapshot copy (Firestore-safe)
+    _publish({"type": "request", "request": rec})
+
+
 @router.post("/requests")
-def create_request(r: RequestIn) -> dict:
+async def create_request(r: RequestIn) -> dict:
+    _ensure_store()
     route = kb()["routes"].get(r.demoId, {})
     rid = f"REQ-{uuid.uuid4().hex[:6].upper()}"
     done = (route.get("doneLabelByAction") or {}).get(r.actionType or "") or route.get("doneLabel") or "next step started"
@@ -497,37 +523,38 @@ def create_request(r: RequestIn) -> dict:
     by = r.requestedBy or persona
     rec = {**r.model_dump(), "requestedBy": by, "requestId": rid, "status": "pending_approval", "approver": route.get("approverRole"),
            "next": route.get("next"), "doneLabel": done, "createdAt": _now(), "timeline": [{"at": _now(), "status": "pending_approval", "by": by}]}
-    REQUESTS[rid] = rec
-    _publish({"type": "request", "request": rec})
+    _save(rec)
     return rec
 
 
 @router.get("/requests")
 def list_requests() -> list[dict]:
-    return sorted(REQUESTS.values(), key=lambda x: x["createdAt"], reverse=True)
+    return STORE.all()
 
 
 @router.post("/requests/{rid}/decision")
 async def decide(rid: str, d: DecisionIn) -> dict:
-    rec = REQUESTS.get(rid)
+    _ensure_store()
+    rec = STORE.get(rid)
     if not rec:
         raise HTTPException(404, "unknown request")
     rec["status"] = "approved" if d.decision == "approve" else "rejected"
     rec["timeline"].append({"at": _now(), "status": rec["status"], "by": d.by, "note": d.note})
-    _publish({"type": "request", "request": rec})
+    _save(rec)
     if rec["status"] == "approved":
         async def follow_up() -> None:  # next step in the chain (permit / crew) appears automatically
             await asyncio.sleep(3)
             nxt = "next_step"  # generic: label comes from the demo route (doneLabel), e.g. e-PTW issued / crew dispatched
             rec["status"] = nxt
             rec["timeline"].append({"at": _now(), "status": nxt, "by": rec.get("next") or "System"})
-            _publish({"type": "request", "request": rec})
+            _save(rec)
         asyncio.create_task(follow_up())
     return rec
 
 
 @router.get("/requests/stream")
 async def stream() -> StreamingResponse:
+    _ensure_store()
     q: asyncio.Queue = asyncio.Queue()
     _SUBSCRIBERS.append(q)
 

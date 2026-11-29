@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { blobToBase64, toWav } from './api2';
 import { useV2 } from './store2';
 import { canListen, listen } from '../lib/voice';
+import { startLive, type LiveHandle } from './live';
 
 type Mode = 'idle' | 'camera' | 'recording-video' | 'recording-audio';
 
@@ -166,6 +167,48 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
     await ask({ text: '', media: [{ mimeType: 'image/jpeg', data: data.split(',')[1] }], mediaLabel: '📷 Photo' });
   };
 
+  const [live, setLive] = useState<{ h: LiveHandle | null; state: string; info?: string; t0: number } | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!live) return;
+    const iv = window.setInterval(() => tick((x) => x + 1), 1000);
+    return () => window.clearInterval(iv);
+  }, [live]);
+  useEffect(() => () => live?.h?.stop(), [live]);
+  const toggleLive = async () => {
+    if (live) {
+      live.h?.stop();
+      setLive(null);
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setErr('Live voice needs HTTPS or localhost.');
+      return;
+    }
+    const demoId = useV2.getState().demoId ?? 'OPEN';
+    setLive({ h: null, state: 'connecting', t0: Date.now() });
+    try {
+      const h = await startLive({
+        demoId,
+        grabFrame: () => {
+          const v = videoRef.current;
+          if (mode !== 'camera' || !v || !v.videoWidth) return null;
+          const c = document.createElement('canvas');
+          const scale = Math.min(1, 768 / v.videoWidth);
+          c.width = Math.round(v.videoWidth * scale);
+          c.height = Math.round(v.videoHeight * scale);
+          c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+          return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+        },
+        onState: (state, info) => setLive((cur) => (cur ? { ...cur, state, info } : cur)),
+      });
+      setLive((cur) => (cur ? { ...cur, h } : { h, state: 'live', t0: Date.now() }));
+    } catch (e) {
+      setErr(`Live voice unavailable: ${(e as Error).message}`);
+      setLive(null);
+    }
+  };
+
   const recording = mode === 'recording-video' || mode === 'recording-audio';
   return (
     <div className="stage">
@@ -194,11 +237,16 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
         {busy && <div className="stage-status">V-SI is looking and listening…</div>}
       </div>
       {err && <div className="stage-err">{err}</div>}
+      {live?.state === 'error' && <div className="stage-err">Live: {live.info}</div>}
       <div className="stage-controls">
         <button type="button" className="cap-btn" onClick={() => void startCamera()} disabled={busy || recording}>◎ Camera</button>
         <button type="button" className="cap-btn primary" onClick={() => void record(false)} disabled={busy || recording}>🎥 Record 8 s</button>
         <button type="button" className="cap-btn" onClick={() => void record(true)} disabled={busy || recording}>🔊 Sound 8 s</button>
         <button type="button" className="cap-btn" onClick={() => void photo()} disabled={busy || recording}>📷 Photo</button>
+        <button type="button" className={`cap-btn live-btn${live ? ' on' : ''}`} onClick={() => void toggleLive()} disabled={recording}
+          title="Talk continuously with V-SI (Gemini Live). Turn the camera on so it can see.">
+          {live ? `■ Live ${live.state === 'speaking' ? '· speaking' : live.state === 'connecting' ? '· connecting' : live.state === 'error' ? '· error' : ''} ${Math.floor((Date.now() - live.t0) / 1000)}s` : '🎙 Live talk'}
+        </button>
       </div>
     </div>
   );

@@ -222,3 +222,8 @@
 .inv-checks tr.bad td:first-child { color: var(--vsi-stop, #d92d20); font-weight: 800; }
 .inv-checks td.muted { color: var(--vsi-muted, #6b7a90); }
 .inv-note { font-size: 12px; color: var(--vsi-muted, #6b7a90); }
+
+.cap-btn.live-btn { border-color: #0b8a3e; color: #0b8a3e; }
+.cap-btn.live-btn.on { background: #0b8a3e; color: #fff; animation: vsi-live 1.6s ease-in-out infinite; }
+@keyframes vsi-live { 50% { box-shadow: 0 0 0 6px rgba(11, 138, 62, 0.18); } }
+.bub.live-bub { background: var(--vsi-surface, #f4f7fb); border: 1px solid var(--vsi-border); white-space: pre-wrap; }

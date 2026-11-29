@@ -42,7 +42,7 @@ def token(force: bool = False) -> str:
         return _token[0]
 
 
-def generate_json(parts: list[dict], system: str, model: str = ANALYZE_MODEL, timeout: int = 150) -> dict:
+def generate_json(parts: list[dict], system: str, model: str = ANALYZE_MODEL, timeout: int = 60) -> dict:  # tail-latency cap; retried
     body = {"contents": [{"role": "user", "parts": parts}], "systemInstruction": {"parts": [{"text": system}]},
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}}
     data = json.dumps(body).encode()

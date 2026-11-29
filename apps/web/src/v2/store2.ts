@@ -10,6 +10,8 @@ export interface Turn {
   mediaLabel?: string;
   finding?: Finding;
   error?: string;
+  live?: boolean;
+  open?: boolean;
 }
 
 interface V2State {
@@ -40,6 +42,8 @@ interface V2State {
   closeDoc: () => void;
   notify: (t: string) => void;
   toggleSpeak: () => void;
+  liveText: (role: 'worker' | 'vsi', text: string) => void;
+  liveTurnEnd: () => void;
 }
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -151,6 +155,17 @@ export const useV2 = create<V2State>((set, get) => ({
     setTimeout(() => get().toast === toast && set({ toast: null }), 4500);
   },
   toggleSpeak: () => set((s) => ({ speak: !s.speak })),
+  // Gemini Live: stream transcript fragments into the conversation (one open bubble per speaker turn)
+  liveText: (role, text) =>
+    set((s) => {
+      const last = s.turns[s.turns.length - 1];
+      if (last && last.live && last.open && last.role === role) {
+        return { turns: [...s.turns.slice(0, -1), { ...last, text: last.text + text }] };
+      }
+      const closed = s.turns.map((t) => (t.live && t.open ? { ...t, open: false } : t));
+      return { turns: [...closed, { id: uid(), role, text, live: true, open: true, mediaLabel: role === 'worker' ? '🎙 Live' : undefined }] };
+    }),
+  liveTurnEnd: () => set((s) => ({ turns: s.turns.map((t) => (t.live && t.open ? { ...t, open: false } : t)) })),
 }));
 
 export function statusLabel(s: string, r?: { doneLabel?: string }): string {

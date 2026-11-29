@@ -94,6 +94,8 @@ export function Session({ mobile }: { mobile: boolean }) {
       {turns.map((t) =>
         t.role === 'worker' ? (
           <div key={t.id} className="bub worker">{t.mediaLabel && <div className="bub-media">{t.mediaLabel}</div>}{t.text}</div>
+        ) : t.live ? (
+          <div key={t.id} className="bub vsi live-bub"><div className="bub-media">🔊 V-SI · Gemini Live</div>{t.text}</div>
         ) : t.finding ? (
           <FindingCard key={t.id} f={t.finding} />
         ) : (

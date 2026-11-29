@@ -118,6 +118,7 @@ export interface Finding {
   source: string;
   input?: 'ai-sample' | 'sample-document' | 'live-capture' | 'text';
   rulesAgree?: boolean;
+  retrieval?: { used: boolean; hits: { chunkId: string; type: string; title: string }[]; totalMs?: number; error?: string | null } | null;
   invoice?: {
     extracted: Record<string, string | number | null>;
     checks: { check: string; expected: string; found: string; ok: boolean }[];

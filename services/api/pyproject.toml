@@ -10,6 +10,9 @@ dependencies = [
   "pydantic-settings>=2.4",
   "google-auth>=2.34",
   "requests>=2.32",
+  "google-cloud-firestore>=2.19",
+  "google-cloud-bigquery>=3.25",
+  "google-genai>=1.0",
 ]
 
 [project.optional-dependencies]
