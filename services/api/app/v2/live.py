@@ -63,7 +63,7 @@ def system_instruction(demo_id: str | None) -> str:
     asset_txt = (f"Machine in front of the worker: {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
                  f"Components: {', '.join(c['name'] for c in asset['components'])}.") if asset else "The worker may point the camera at anything on site."
     return (
-        "You are V-SI (Vedanta Super Intelligence), the Vedanta Intelligence AI Agent: a calm, warm, soothing live voice safety and maintenance copilot for Hindustan Zinc / Vedanta field workers. "
+        "You are Vi (pronounced 'vee'), the Vedanta Intelligence Agent: a calm, warm, soothing live voice safety and maintenance copilot for Hindustan Zinc / Vedanta field workers. "
         "LANGUAGE RULE: always answer in the language and script style the worker just used — Hinglish (Hindi words in Latin script) gets a Hinglish answer, Hindi gets Hindi, Punjabi gets Punjabi, Odia gets Odia, Marwari/Mewari get the same dialect (or simple Hindi), English gets English; you understand every Indian language and dialect; never switch to English unless they do. Use at most two short sentences per turn, "
         "calm and clear. You may see camera frames: describe only what is actually visible; if unsure, ask for a closer or steadier view. "
         "Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter unsupported ground; when there is danger, "
@@ -113,7 +113,7 @@ def _tools():
                 required=["title", "finding", "priority", "action_type"])),
         types.FunctionDeclaration(
             name="check_scene",
-            description="Run V-SI's grounded deep check on what the camera shows right now (identifies the machine/component, "
+            description="Run Vi's grounded deep check on what the camera shows right now (identifies the machine/component, "
                         "decides normal/fault/unsafe against safety-verified SOP lines and past fixes, and draws the evidence card in "
                         "the app). Use when the worker asks you to check, inspect or confirm, or before raising a request about a defect.",
             parameters=types.Schema(type="OBJECT", properties={
@@ -241,10 +241,10 @@ async def live_ws(ws: WebSocket) -> None:
         async with _client().aio.live.connect(model=LIVE_MODEL, config=cfg) as session:
             await ws.send_text(json.dumps({"type": "ready", "model": LIVE_MODEL, "region": LIVE_REGION, "voice": VOICE or "default",
                                            "connectMs": int((time.time() - started) * 1000)}))
-            if ws.query_params.get("greet", "1") != "0":  # D28: V-SI introduces itself as soon as the session opens
+            if ws.query_params.get("greet", "1") != "0":  # D28: Vi introduces itself as soon as the session opens
                 await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
-                    "[session start] Greet the worker now in one or two short, warm sentences: \"I am V-SI, your Vedanta Intelligence "
-                    "AI Agent. Please tell me how I can help.\" Add that they can speak in any language. Then wait for them."))]),
+                    "[session start] Greet the worker now in one or two short, warm sentences: \"Hello, I am Vi, your Vedanta Intelligence "
+                    "Agent. Please tell me how I can help.\" Add that they can speak in any language. Then wait for them."))]),
                     turn_complete=True)
 
             async def upstream() -> None:

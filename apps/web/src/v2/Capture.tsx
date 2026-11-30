@@ -11,14 +11,21 @@ let frameGrabber: (() => string | null) | null = null;
 
 /** Talk/Show bar: mic (voice question), record video+sound, record sound, photo, upload, type. */
 export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () => void }) {
-  const { busy, talk, draft, sendDraft, setDraft, live, liveDown, liveStart, liveStop } = useV2();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!live) return;
-    const iv = window.setInterval(() => tick((x) => x + 1), 1000);
-    return () => window.clearInterval(iv);
-  }, [live]);
-  const [text, setText] = useState('');
+  // D50: the text box is UNCONTROLLED and the bar subscribes only to what it shows — typing never fights re-renders
+  // (Live timers, captions, level meters re-rendered the box many times a second; with some keyboards / IMEs the caret
+  // jumped back and text appeared reversed).
+  const busy = useV2((st) => st.busy);
+  const draft = useV2((st) => !!st.draft);
+  const liveState = useV2((st) => st.live?.state ?? null);
+  const liveDown = useV2((st) => st.liveDown);
+  const { talk, sendDraft, setDraft, liveStart, liveStop } = useV2.getState();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [hasText, setHasText] = useState(false);
+  const readText = () => inputRef.current?.value ?? '';
+  const clearText = () => {
+    if (inputRef.current) inputRef.current.value = '';
+    setHasText(false);
+  };
   const [listening, setListening] = useState(false);
   const [level, setLevel] = useState(0);
   const recRef = useRef<Recorder | null>(null);
@@ -29,7 +36,7 @@ export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () 
   const submit = async (t: string) => {
     if (busy) return;
     onStart?.();
-    setText('');
+    clearText();
     if (useV2.getState().draft) return sendDraft({ text: t }); // D32: the question goes WITH the clip
     await talk({ text: t, frame: frameGrabber?.() ?? null });
   };
@@ -80,23 +87,25 @@ export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () 
 
   return (
     <div className={`talkbar${big ? ' big' : ''}`}>
-      <button type="button" className={`tb-btn mic${listening ? ' on' : ''}${live ? ` live-${live.state}` : ''}`} onClick={() => void mic()}
-        title={live ? 'End the live conversation' : draft ? 'Speak your question about this clip' : 'Talk to V-SI live, in any language'}
-        aria-label={live ? 'End live' : listening ? 'Stop and send' : 'Talk live'} style={listening ? { boxShadow: `0 0 0 ${2 + Math.round(level * 10)}px rgba(26,115,232,.25)` } : undefined}>
-        {live ? (live.state === 'connecting' ? '…' : '■') : listening ? '■' : '🎙'}
+      <button type="button" className={`tb-btn mic${listening ? ' on' : ''}${liveState ? ` live-${liveState}` : ''}`} onClick={() => void mic()}
+        title={liveState ? 'End the live conversation' : draft ? 'Speak your question about this clip' : 'Talk to Vi live, in any language'}
+        aria-label={liveState ? 'End live' : listening ? 'Stop and send' : 'Talk live'} style={listening ? { boxShadow: `0 0 0 ${2 + Math.round(level * 10)}px rgba(26,115,232,.25)` } : undefined}>
+        {liveState ? (liveState === 'connecting' ? '…' : '■') : listening ? '■' : '🎙'}
       </button>
       <input
+        ref={inputRef}
         className="tb-input"
-        value={text}
-        placeholder={live ? (live.state === 'connecting' ? 'Connecting to V-SI live…' : `● Live ${Math.floor((Date.now() - live.t0) / 1000)}s · just talk, or type here · ■ ends`)
-          : listening ? 'Listening… speak in any language' : liveDown && !draft ? 'Live unavailable · 🎙 records a voice message' : draft ? 'Add a question about it (optional)…' : big ? 'Ask V-SI anything, in any language, or show it a machine…' : 'Ask or speak in any language…'}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && (text.trim() || draft) && void submit(text)}
+        dir="auto"
+        autoComplete="off"
+        placeholder={liveState ? (liveState === 'connecting' ? 'Connecting to Vi live…' : '● Live · just talk, or type here · ■ ends')
+          : listening ? 'Listening… speak in any language' : liveDown && !draft ? 'Live unavailable · 🎙 records a voice message' : draft ? 'Add a question about it (optional)…' : big ? 'Ask Vi anything, in any language, or show it a machine…' : 'Ask or speak in any language…'}
+        onInput={(e) => { const h = !!(e.target as HTMLInputElement).value.trim(); if (h !== hasText) setHasText(h); }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && (readText().trim() || draft)) void submit(readText()); }}
       />
       <button type="button" className="tb-btn" onClick={() => fileRef.current?.click()} title="Attach a photo, video, sound or PDF" aria-label="Attach">📎</button>
       <input ref={fileRef} type="file" hidden accept="image/*,video/*,audio/*,application/pdf" onChange={(e) => onFile(e.target.files?.[0])} />
-      <button type="button" className="tb-send" disabled={busy || (!text.trim() && !draft)} onClick={() => void submit(text)}>
-        {busy ? 'V-SI is thinking…' : draft ? 'Send' : 'Ask'}
+      <button type="button" className="tb-send" disabled={busy || (!hasText && !draft)} onClick={() => void submit(readText())}>
+        {busy ? 'Vi is thinking…' : draft ? 'Send' : 'Ask'}
       </button>
     </div>
   );
@@ -110,7 +119,7 @@ export function attachFile(f: File, setDraft: (d: Draft | null) => void) {
 }
 
 /** Capture stage (D31/D32): live camera, video+sound and sound recording with tap start / tap stop, photo, then a
- *  preview with Send to V-SI / Retake; the question can be typed or spoken in the talk bar and goes with the clip. */
+ *  preview with Send to Vi / Retake; the question can be typed or spoken in the talk bar and goes with the clip. */
 export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | null; sampleImage?: string | null }) {
   const { busy, draft, setDraft, sendDraft } = useV2();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -276,7 +285,7 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending]);
 
-  // G6 (V07 phone sensors, light): hold the phone on the guard / bearing housing for 8 s; the accelerometer summary goes to V-SI.
+  // G6 (V07 phone sensors, light): hold the phone on the guard / bearing housing for 8 s; the accelerometer summary goes to Vi.
   const canVibe = typeof window !== 'undefined' && 'DeviceMotionEvent' in window && navigator.maxTouchPoints > 0;
   const [vibe, setVibe] = useState(0);
   const vibration = async () => {
@@ -348,11 +357,11 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
         ) : (
           <div className="stage-empty">
             <div className="stage-empty-icon">◎</div>
-            <div>Record a video or a sound, take a photo, or talk to V-SI in any language</div>
+            <div>Record a video or a sound, take a photo, or talk to Vi in any language</div>
           </div>
         )}
-        {showLive && !recording && <div className="live-badge">● CAMERA{liveState ? ' · V-SI SEES THIS' : ''}</div>}
-        {liveState && <div className={`live-pill ${liveState}`}>{liveState === 'connecting' ? 'Connecting to V-SI live…' : liveState === 'speaking' ? '🔊 V-SI is speaking' : '🎙 Live · listening'}</div>}
+        {showLive && !recording && <div className="live-badge">● CAMERA{liveState ? ' · Vi SEES THIS' : ''}</div>}
+        {liveState && <div className={`live-pill ${liveState}`}>{liveState === 'connecting' ? 'Connecting to Vi live…' : liveState === 'speaking' ? '🔊 Vi is speaking' : '🎙 Live · listening'}</div>}
         {!draft && !showLive && !preview && sampleImage && <div className="sample-badge">{sampleImage.includes('/commercial/') ? 'Synthetic demo invoice' : 'AI-generated sample photo · not a real site'}</div>}
         {!draft && !showLive && !preview && !sampleImage && sampleUrl && <div className="sample-badge">AI-generated sample · not a real recording</div>}
         {recording && (
@@ -363,11 +372,11 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
           <div className="draft-bar">
             <span className="draft-lbl">{draft.label} · add a question below (optional)</span>
             <button type="button" className="ghost-btn" onClick={() => setDraft(null)}>↺ Retake</button>
-            <button type="button" className="send-btn" onClick={() => void sendDraft({})}>Send to V-SI ▶</button>
+            <button type="button" className="send-btn" onClick={() => void sendDraft({})}>Send to Vi ▶</button>
           </div>
         )}
         {busy && <span className="scan-line" />}
-        {busy && <div className="stage-status">V-SI is looking and listening…</div>}
+        {busy && <div className="stage-status">Vi is looking and listening…</div>}
       </div>
       {err && <div className="stage-err">{err}</div>}
       <div className="stage-controls">

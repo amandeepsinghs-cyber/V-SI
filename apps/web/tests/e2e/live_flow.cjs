@@ -42,7 +42,7 @@ const GURMUKHI = /[\u0A00-\u0A7F]/;
     if (await p.$('.live-btn')) throw new Error('old Talk-live button still present');
     await p.click('.home2-bar .tb-btn.mic');
     await p.waitForSelector('.sess-bar .tb-btn.mic.live-live, .sess-bar .tb-btn.mic.live-speaking', { timeout: 20000 });
-    await p.waitForFunction(() => [...document.querySelectorAll('.bub.vsi.live-bub')].some((e) => /V-SI|Vedanta/i.test(e.textContent || '')), null, { timeout: 25000 });
+    await p.waitForFunction(() => [...document.querySelectorAll('.bub.vsi.live-bub')].some((e) => /\bVi\b|Vedanta/i.test(e.textContent || '')), null, { timeout: 25000 });
     if (wsOpened !== 1) throw new Error(`live sockets opened: ${wsOpened}`);
     await shot('l01_live_greeting');
   });

@@ -20,7 +20,7 @@ export function CloseJob({ r }: { r: ReqRecord }) {
   );
 }
 
-/* R1: searchable past-fix library (register + cards written back from closed V-SI jobs) */
+/* R1: searchable past-fix library (register + cards written back from closed Vi jobs) */
 export function LibraryView({ mobile }: { mobile: boolean }) {
   const [q, setQ] = useState('');
   const [cards, setCards] = useState<(Drona & { source?: string; verifiedBy?: string })[]>([]);
@@ -42,7 +42,7 @@ export function LibraryView({ mobile }: { mobile: boolean }) {
         {cards.length === 0 && <div className="empty2">No past fix matches.</div>}
         {cards.map((d) => (
           <div key={d.cardId} className={`drona2 lib-card${d.source === 'vsi-closed-job' ? ' new' : ''}`}>
-            <div className="mono drona2-id">{d.cardId} · {d.date} · {d.assetId ?? 'general'}{d.source === 'vsi-closed-job' && <span className="g-tag sop">new · from a V-SI job · verified by {d.verifiedBy}</span>}</div>
+            <div className="mono drona2-id">{d.cardId} · {d.date} · {d.assetId ?? 'general'}{d.source === 'vsi-closed-job' && <span className="g-tag sop">new · from a Vi job · verified by {d.verifiedBy}</span>}</div>
             <div className="drona2-sym">{d.symptom}</div>
             <div className="drona2-fix">✓ {d.verifiedFix}</div>
           </div>

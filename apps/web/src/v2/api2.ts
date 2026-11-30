@@ -104,6 +104,8 @@ export interface Finding {
   condition: 'normal' | 'fault' | 'unsafe' | 'uncertain';
   finding: string;
   findingEn?: string;
+  scope?: 'work' | 'out_of_scope';
+  capabilities?: string[];
   seen: string[];
   heard: string[];
   confidence: number;
@@ -267,7 +269,7 @@ async function j<T>(path: string, init?: RequestInit, retried = false): Promise<
       /* IAP 401 responses are plain text / HTML, not JSON */
     }
     if (detail === 'access code required' && !retried) {
-      const c = window.prompt('Enter the V-SI demo access code');
+      const c = window.prompt('Enter the Vi demo access code');
       if (c) {
         localStorage.setItem(CODE_KEY, c.trim());
         return j<T>(path, init, true);

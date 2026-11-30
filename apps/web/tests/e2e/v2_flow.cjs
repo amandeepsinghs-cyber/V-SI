@@ -46,7 +46,7 @@ async function step(name, fn) {
     await step(`${demo}: sample fault clip → real Gemini analysis → finding card`, async () => {
       const fault = await w.$('.samples .chip:has-text("⚠")');
       await (fault ?? (await w.$('.samples .chip'))).click();
-      await w.click('text=Ask V-SI about this clip');
+      await w.click('text=Ask Vi about this clip');
       await w.waitForSelector('.finding', { timeout: 180000 });
       await w.waitForTimeout(800);
       await shot(w, `v2_${demo}_03_finding`);

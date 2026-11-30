@@ -1,4 +1,4 @@
-"""V-SI v2 API: multimodal connected-worker demos (D1 conveyor sound · D2 stope ground safety).
+"""Vi v2 API: multimodal connected-worker demos (D1 conveyor sound · D2 stope ground safety).
 
 GET  /api/v2/demos                      demo launcher (+ sample media)
 GET  /api/v2/assets/{assetId}           machine card: identity, components, diagram, live signals, SOP, past fixes, parts
@@ -61,7 +61,7 @@ def kb() -> dict:
 
 
 def drona_all() -> list[dict]:
-    """Saksham DRONA past fixes: the curated register + cards written back from closed V-SI jobs (D44 flywheel)."""
+    """Saksham DRONA past fixes: the curated register + cards written back from closed Vi jobs (D44 flywheel)."""
     return kb()["drona"] + sorted(STORE.all_docs("drona"), key=lambda d: d.get("date", ""), reverse=True)
 
 
@@ -117,6 +117,12 @@ def match_tag(tag: str | None) -> str | None:
             if len(n) >= 4 and (n in t or (len(t) >= 6 and t in n)) and (best is None or len(n) > best[0]):
                 best = (len(n), a["assetId"])
     return best[1] if best else None
+
+
+CAPABILITIES = ["Machines and their sounds", "Safety hazards at work", "SOP steps, one by one", "How it was fixed before",
+                "Invoices and documents", "Requests, approvals and reports"]
+CAPABILITY_EN = ("I am Vi, your Vedanta Intelligence Agent. I can help with machines and their sounds, safety hazards at work, SOP steps, "
+                 "past fixes, invoices and documents, and raising requests or reports. Please show me one of those.")
 
 
 def citable_lines(sop: dict) -> list[dict]:
@@ -232,7 +238,7 @@ class AnalyzeIn(BaseModel):
 
 
 SYSTEM = (
-    "You are V-SI (Vedanta Super Intelligence), a connected-worker copilot for Hindustan Zinc / Vedanta. A field worker shows you "
+    "You are Vi (pronounced 'vee'), the Vedanta Intelligence Agent, a connected-worker copilot for Hindustan Zinc / Vedanta. A field worker shows you "
     "video, sound and/or photos and asks a question in any language. 1) Identify which asset and component it is (only from the "
     "candidate assets given). 2) Decide if the condition is normal or a fault/unsafe, using what you SEE and HEAR. Be precise and "
     "honest: if evidence is insufficient say condition='uncertain' and ask for a better capture. 3) Ground the decision ONLY in the "
@@ -242,7 +248,12 @@ SYSTEM = (
     "language and script the worker used (Devanagari Hindi -> Devanagari; Hindi/Hinglish in Latin script -> Hinglish; Odia -> Odia script; "
     "Punjabi -> Gurmukhi; English -> English). Also give findingEn = the finding in plain English for the approver. Keep ids, SOP lineIds, "
     "part codes and action.title in English. spokenReply max 3 short sentences. IDENTITY (D47): if a nameplate, serial number, asset tag "
-    "or QR text is readable in the image, copy it exactly into tagRead and use it to identify the machine. REAL-WORLD SCENES: the worker may show anything (an office desk, a spilled drink, a "
+    "or QR text is readable in the image, copy it exactly into tagRead and use it to identify the machine. SCOPE (D51 guardrail): if the media is "
+    "NOT about work (a selfie or portrait, food, a pet, a meme or joke, scenery or a holiday photo, a screenshot or document unrelated to "
+    "Vedanta operations), set scope='out_of_scope', assetId=null, condition='uncertain', action.type='none', sopLineIds=[]; do NOT describe or "
+    "comment on any person; in spokenReply (worker's language) say politely that you are Vi and can help with machines and their sounds, safety "
+    "hazards at work, SOP steps, past fixes, invoices and documents, raising requests and reports — and invite them to show one. Otherwise "
+    "scope='work'. People at work: only comment on safety (PPE, position), never on identity or appearance. REAL-WORLD SCENES: the worker may show anything (an office desk, a spilled drink, a "
     "trailing cable, a walkway). If it is not one of the candidate assets, set assetId=null, describe what/where it is in 'area', and still "
     "judge hazards using the general hazard SOP lines. Point out the specific hazard you actually see (e.g. liquid next to a laptop or socket), "
     "explain why it matters, and give the immediate safe action. If you see no hazard, say so plainly (condition='normal'). "
@@ -255,7 +266,7 @@ SYSTEM = (
 )
 
 SCHEMA = (
-    'Return ONLY JSON: {"assetId": str|null, "tagRead": str|null, "area": str, "assetConfidence": number, "identifiedBy": [str], "componentId": str|null, '
+    'Return ONLY JSON: {"scope": "work"|"out_of_scope", "assetId": str|null, "tagRead": str|null, "area": str, "assetConfidence": number, "identifiedBy": [str], "componentId": str|null, '
     '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str, "findingEn": str, "seen": [str], "heard": [str], "confidence": number, '
     '"sopLineIds": [str], "dronaId": str|null, "action": {"type": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"|"none", '
     '"title": str, "partCodes": [str], "priority": "P1"|"P2"|"P3", "question": str}, "steps": [str], "spokenReply": str, "language": str}'
@@ -263,7 +274,7 @@ SCHEMA = (
 # PR.4b two-phase answer: output length dominates latency (~400 tokens ≈ 8–11 s; ~100 tokens ≈ 3–4 s, measured).
 TWO_PHASE = os.environ.get("VSI_TWO_PHASE", "on").lower() in ("1", "on", "true", "yes")
 VERDICT_SCHEMA = (
-    'Return ONLY JSON (this is the FAST verdict; keep it short): {"assetId": str|null, "tagRead": str|null (nameplate / serial / tag text if readable), "area": str (≤ 6 words), "componentId": str|null, '
+    'Return ONLY JSON (this is the FAST verdict; keep it short): {"scope": "work"|"out_of_scope", "assetId": str|null, "tagRead": str|null (nameplate / serial / tag text if readable), "area": str (≤ 6 words), "componentId": str|null, '
     '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str (≤ 22 words, worker\'s language), "findingEn": str (≤ 22 words, English), "confidence": number, "sopLineIds": [str] (≤ 3, exact ids), '
     '"action": {"type": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"|"none", '
     '"title": str (≤ 10 words), "priority": "P1"|"P2"|"P3"}, "spokenReply": str (≤ 2 short sentences, worker\'s language), "language": str}'
@@ -352,18 +363,19 @@ def _cache_put(key: str, val: dict) -> None:
 
 # --------------------------------------------------------------------------- D5: contractor invoice (document) check
 DOC_SYSTEM = (
-    "You are V-SI, Vedanta's accounts-payable copilot. A billing executive shows you a contractor invoice (photo, scan or PDF) and asks, "
+    "You are Vi, the Vedanta Intelligence Agent, acting as the accounts-payable copilot. A billing executive shows you a contractor invoice (photo, scan or PDF) and asks, "
     "in any language, whether it can go for payment. 1) READ the invoice exactly as printed (do not guess unreadable values; use null). "
     "2) Compare it with the records provided: contract rate schedule, PO, service entry sheet (SES/GRN accepted quantity), PF/ESI "
     "challans for the billing month, and the register of invoices already processed. 3) Decide: hold (any rate deviation, billed quantity "
     "above SES, missing PF/ESI challan for the billing month, or an invoice number already processed) or approve (all checks pass). "
+    "If the image is NOT an invoice or bill at all, set scope='out_of_scope' and say politely in spokenReply what you can help with (no analysis). "
     "Ground the decision ONLY in the AP SOP lines provided (cite at most 3 exact lineIds). Reply to the worker (spokenReply) in the SAME "
     "language they used (Hindi/Hinglish if they wrote Hindi in Latin script), max 3 short sentences."
 )
 # PR.4c: two-phase invoice check — phase A reads only the fields the rules engine needs (+ short verdict/spoken reply);
 # phase B adds issues, steps and the remaining header fields. The rules engine decides on phase-A fields either way.
 DOC_VERDICT_SCHEMA = (
-    'Return ONLY JSON (FAST read; keep it short): {"extracted": {"invoiceNo": str|null, "vendorName": str|null, "poNo": str|null, '
+    'Return ONLY JSON (FAST read; keep it short): {"scope": "work"|"out_of_scope", "extracted": {"invoiceNo": str|null, "vendorName": str|null, "poNo": str|null, '
     '"item": str|null, "uom": str|null, "qty": number|null, "rateInr": number|null, "totalInr": number|null, "period": str|null}, '
     '"decision": "approve"|"hold"|"uncertain", "finding": str (≤ 20 words), "confidence": number, "sopLineIds": [str] (≤ 3), '
     '"spokenReply": str (≤ 2 short sentences, worker\'s language), "language": str}'
@@ -389,7 +401,7 @@ def _num(x) -> float | None:
 
 
 def invoice_checks(ex: dict) -> tuple[list[dict], dict | None]:
-    """Deterministic 3-way match + statutory + duplicate checks on the fields V-SI read from the document (the rules engine
+    """Deterministic 3-way match + statutory + duplicate checks on the fields Vi read from the document (the rules engine
     is authoritative for payment; the model reads and explains)."""
     com = commercial()
     po = next((p for p in com["purchase_orders"] if p["poNo"] == (ex.get("poNo") or "").strip()), None)
@@ -428,7 +440,7 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
     else:
         media_items = list(req.media)
     if not media_items:
-        raise HTTPException(400, "Show V-SI the invoice: take a photo, upload a scan, or pick a sample invoice.")
+        raise HTTPException(400, "Show Vi the invoice: take a photo, upload a scan, or pick a sample invoice.")
     sop = k["sops"].get("VSI-AP-SOP-01", {"lines": []})
     lines = _sop_lines_for(sop, COMPACT) if sop.get("lines") else []
     records = {x: com[x] for x in ("vendors", "contracts", "purchase_orders", "service_entry_sheets", "pf_esi_challans",
@@ -449,6 +461,13 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
         raise HTTPException(503, f"analysis unavailable: {e}") from e
     timing = out.pop("_usage", None)
     ex = out.get("extracted") or {}
+    if out.get("scope") == "out_of_scope" or not any(ex.get(x) for x in ("invoiceNo", "poNo", "totalInr")):  # D51: not an invoice
+        return {"scope": "out_of_scope", "kind": "out_of_scope", "assetId": None, "componentId": None, "condition": "uncertain", "area": "",
+                "finding": "", "findingEn": "", "spokenReply": out.get("spokenReply") or CAPABILITY_EN, "language": out.get("language"), "sopLineIds": [],
+                "citations": [], "seen": [], "heard": [], "steps": [], "identifiedBy": [], "assetConfidence": 0, "confidence": 0, "dronaId": None,
+                "drona": None, "parts": [], "hotspot": None, "action": {"type": "none", "title": "", "partCodes": [], "priority": "P3", "question": ""},
+                "model": genai.ANALYZE_MODEL, "source": "live", "input": "live-capture", "timing": timing, "capabilities": CAPABILITIES,
+                "latencyMs": int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000)}
     checks, po = invoice_checks(ex)
     hold = not all(c["ok"] for c in checks)
     model_hold = out.get("decision") == "hold"
@@ -555,7 +574,7 @@ def analyze_core(req: AnalyzeIn) -> dict:
                          "text": h["text"][:500] if COMPACT else h["text"]})
     ev_txt = (f"\n\nRetrieved evidence (Vector Search, verified only; cite lineIds exactly, DRONA cardIds as dronaId):\n"
               f"{json.dumps(evidence, ensure_ascii=False)}") if evidence else ""
-    prompt_core = f"Worker question (language hint: {req.lang}): {question}\n\nV-SI knowledge context:\n{ctx}{ev_txt}\n\n"
+    prompt_core = f"Worker question (language hint: {req.lang}): {question}\n\nVi knowledge context:\n{ctx}{ev_txt}\n\n"
     media_parts = list(parts)
     schema = VERDICT_SCHEMA if TWO_PHASE else SCHEMA + (SCHEMA_CAPS if COMPACT else "")
     parts.append({"text": prompt_core + schema})
@@ -575,6 +594,15 @@ def analyze_core(req: AnalyzeIn) -> dict:
             raise HTTPException(503, f"analysis unavailable: {e}") from e
         out, source = cached, "cached-sample"
 
+    # D51 guardrail: unrelated media gets a polite capability answer — no finding, no SOP lines, no request, no details call
+    if out.get("scope") == "out_of_scope":
+        return {"scope": "out_of_scope", "kind": "out_of_scope", "assetId": None, "componentId": None, "condition": "uncertain", "area": "",
+                "finding": out.get("finding") or "", "findingEn": "", "spokenReply": out.get("spokenReply") or CAPABILITY_EN, "language": out.get("language"),
+                "sopLineIds": [], "citations": [], "seen": [], "heard": [], "steps": [], "identifiedBy": [], "assetConfidence": 0, "confidence": 0,
+                "dronaId": None, "drona": None, "parts": [], "hotspot": None, "action": {"type": "none", "title": "", "partCodes": [], "priority": "P3", "question": ""},
+                "model": model, "source": source, "input": "ai-sample" if req.sampleId else ("live-capture" if req.media else "text"),
+                "latencyMs": int((dt.datetime.now(dt.timezone.utc) - started).total_seconds() * 1000), "timing": out.get("_usage"), "retrieval": None,
+                "capabilities": CAPABILITIES}
     # D47: a readable nameplate / serial / QR / asset tag is matched against the asset register (stronger than appearance)
     tag = match_tag(out.get("tagRead"))
     if tag:
@@ -780,7 +808,7 @@ async def close_job(rid: str, c: CloseIn) -> dict:
     today = dt.datetime.now(dt.timezone.utc).date().isoformat()
     card = {"cardId": f"DRONA-VSI-{rid.split('-')[-1]}", "assetId": rec.get("assetId") if rec.get("assetId") in kb()["assets"] else None,
             "componentId": rec.get("componentId"), "symptom": rec.get("finding") or rec.get("title"), "rootCause": rec.get("title"),
-            "verifiedFix": c.fix.strip() + (f" ({c.minutes} min)" if c.minutes else ""), "outcome": "Closed via V-SI; verified by approver",
+            "verifiedFix": c.fix.strip() + (f" ({c.minutes} min)" if c.minutes else ""), "outcome": "Closed via Vi; verified by approver",
             "date": today, "evidence": f"{rid} · {rec.get('evidence') or ''}"[:300], "verifiedBy": rec.get("approver"),
             "source": "vsi-closed-job", "demo": rec.get("demoId")}
     STORE.put_doc("drona", card["cardId"], card)

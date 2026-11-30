@@ -3,12 +3,12 @@ import { api2, blobToBase64, toWav, type AssetCard, type ChatReply, type Demo, t
 import { speak as speakVoice, stopSpeaking } from './voice2';
 import { startLive, type LiveHandle } from './live';
 
-export const INTRO = 'I am V-SI, your Vedanta Intelligence AI Agent. Please tell me how I can help.';
+export const INTRO = 'Hello, I am Vi, your Vedanta Intelligence Agent. Please tell me how I can help.';
 
 export type V2View = 'home' | 'session' | 'approvals' | 'personas' | 'library';
 export type CaptureKind = 'video' | 'audio' | 'photo' | 'camera';
 export type LiveState = { state: 'connecting' | 'live' | 'speaking' | 'error'; t0: number; info?: string };
-/** A captured or attached clip waiting for review: preview → (optional question) → Send to V-SI, or Retake (D32). */
+/** A captured or attached clip waiting for review: preview → (optional question) → Send to Vi, or Retake (D32). */
 export interface Draft {
   kind: Exclude<CaptureKind, 'camera'> | 'file';
   blob: Blob;
@@ -185,7 +185,7 @@ export const useV2 = create<V2State>((set, get) => ({
           if (!prev && ev.request.status === 'pending_approval' && st.alerts && (!st.approverRole || st.approverRole === ev.request.approver)) {
             beep();
             try {
-              if ('Notification' in window && Notification.permission === 'granted') new Notification(`V-SI · ${ev.request.priority} request`, { body: `${ev.request.title} — from ${ev.request.requestedBy}` });
+              if ('Notification' in window && Notification.permission === 'granted') new Notification(`Vi · ${ev.request.priority} request`, { body: `${ev.request.title} — from ${ev.request.requestedBy}` });
             } catch { /* ignore */ }
             st.notify(`🔔 New ${ev.request.priority} request: ${ev.request.title}`);
           }
@@ -209,7 +209,7 @@ export const useV2 = create<V2State>((set, get) => ({
     if (jr && get().journeys.find((x) => x.id === jr.id)?.demoId !== demoId) set({ journey: null });
     if (liveHandle && demoId !== get().demoId) get().liveStop(); // the live session is grounded in one demo's SOPs
     set({ demoId, view: 'session', turns: [welcomeTurn()], asset: null });
-    // D28: V-SI introduces itself (spoken once per visit; when Live starts, Live greets instead)
+    // D28: Vi introduces itself (spoken once per visit; when Live starts, Live greets instead)
     if (!introSpoken && get().speak && !get().autoLive) {
       introSpoken = true;
       void speakVoice(INTRO);
@@ -242,13 +242,16 @@ export const useV2 = create<V2State>((set, get) => ({
           () => set((s) => ({ turns: s.turns.map((t) => (t.id === turnId && t.finding ? { ...t, finding: { ...t.finding, detailsPending: false } } : t)) })),
         );
       }
-      if (f.assetId && f.assetId !== get().asset?.assetId) set({ asset: await api2.asset(f.assetId) });
-      else if (f.assetId) void get().refreshAsset();
-      else if (get().demoId === 'OPEN') set({ asset: null });
-      if (liveOn()) {
+      const outOfScope = f.scope === 'out_of_scope'; // D51: unrelated media never changes the machine card
+      if (!outOfScope && f.assetId && f.assetId !== get().asset?.assetId) set({ asset: await api2.asset(f.assetId) });
+      else if (!outOfScope && f.assetId) void get().refreshAsset();
+      else if (!outOfScope && get().demoId === 'OPEN') set({ asset: null });
+      if (liveOn() && outOfScope) {
+        get().liveSay('[system update] The worker just showed something that is not about work. In one or two friendly sentences in their language, say what you can help with (machines and their sounds, safety hazards, SOP steps, past fixes, invoices and documents, requests and reports). Do not describe any person.', 'context');
+      } else if (liveOn()) {
         // D35: the clip's grounded verdict goes into the live conversation; Live speaks it (no duplicate TTS)
         const cites = (f.citations ?? []).map((c) => `${c.sopId} line ${c.n}`).join(', ');
-        get().liveSay(`[system update] V-SI deep check of what the worker just sent (${mediaLabel ?? 'capture'}): condition ${f.condition}. ${f.finding}` +
+        get().liveSay(`[system update] Vi deep check of what the worker just sent (${mediaLabel ?? 'capture'}): condition ${f.condition}. ${f.finding}` +
           `${cites ? ` SOP: ${cites}.` : ''}${f.action?.title ? ` Recommended: ${f.action.title}.` : ''} Tell the worker in one or two short sentences in their language, ` +
           `then offer the next step or to send the request.`, 'context');
       } else if (get().speak && f.spokenReply) void speakVoice(f.spokenReply); // D26: Gemini TTS, never the browser voice
@@ -500,7 +503,7 @@ export const useV2 = create<V2State>((set, get) => ({
       try {
         q = (await api2.transcribe({ mimeType: 'audio/wav', data: questionAudio })).transcript.trim() || q;
       } catch {
-        /* the clip still goes; V-SI asks its default question */
+        /* the clip still goes; Vi asks its default question */
       }
       set({ busy: false });
     }
@@ -522,7 +525,7 @@ export const useV2 = create<V2State>((set, get) => ({
     if (!t || !p || !demoId || t.requestSent) return;
     const r = await api2.createRequest({ demoId, assetId: asset?.assetId ?? 'AREA: reported by voice', title: p.title, finding: p.finding,
       priority: p.priority, actionType: p.actionType, sopLineIds: t.chat?.sopLineIds ?? [], partCodes: [],
-      evidence: `Raised from the V-SI conversation (${t.chat?.language ?? 'any language'}).` });
+      evidence: `Raised from the Vi conversation (${t.chat?.language ?? 'any language'}).` });
     set((s) => ({ requests: { ...s.requests, [r.requestId]: r }, myRequestIds: [...s.myRequestIds, r.requestId],
       turns: s.turns.map((x) => (x.id === turnId ? { ...x, requestSent: r.requestId } : x)) }));
     get().notify(`${r.requestId} sent to ${r.approver}`);

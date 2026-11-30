@@ -1,4 +1,4 @@
-"""V-SI field / shift report (WCR-style), V05 · build.md §G4 · gaps.md G-07/G-08/G-18.
+"""Vi field / shift report (WCR-style), V05 · build.md §G4 · gaps.md G-07/G-08/G-18.
 
 POST /api/v2/reports        build a report from the live request log (+ the session's findings): KPIs, per-vertical roll-up,
                             every request with its approval timeline and verified SOP citations, and a short executive
@@ -102,16 +102,16 @@ def build_job_report(req: ReportIn) -> dict:
            "approver": rec.get("approver"), "requestedBy": rec.get("requestedBy"), "assetId": rec.get("assetId"), "createdAt": rec.get("createdAt"),
            "decidedAt": dec.get("at") if dec else None, "decidedBy": dec.get("by") if dec else None, "minutesToDecision": None,
            "evidence": rec.get("evidence"), "citations": cites}
-    rep_ = {"reportId": rid, "title": f"V-SI {kind}", "kind": kind, "type": req.type, "site": SITE, "shift": _shift(now),
+    rep_ = {"reportId": rid, "title": f"Vi {kind}", "kind": kind, "type": req.type, "site": SITE, "shift": _shift(now),
             "date": now.astimezone(IST).strftime("%d %b %Y"), "createdAt": now.isoformat(timespec="seconds"), "scope": d.get("vertical") or "Job",
-            "preparedBy": "V-SI · Vedanta Intelligence AI Agent", "requestedBy": req.requestedBy or rec.get("requestedBy") or "Worker", "summary": summary,
+            "preparedBy": "Vi · Vedanta Intelligence Agent", "requestedBy": req.requestedBy or rec.get("requestedBy") or "Worker", "summary": summary,
             "summaryModel": model, "kpis": {"requests": 1, "approved": int(rec.get("status") in ("approved", "next_step", "closed")),
                                            "pending": int(rec.get("status") == "pending_approval"), "rejected": int(rec.get("status") == "rejected"),
                                            "p1": int(rec.get("priority") == "P1"), "avgMinutesToDecision": None, "findings": 0, "unsafeOrFault": 0},
             "byVertical": [], "requests": [row], "findings": req.findings[:5], "job": {"machine": facts["machine"], "parts": parts, "pastFix": drona,
                                                                                        "closure": rec.get("closure"), "timeline": tl},
             "recipient": RECIPIENT, "link": f"/?report={rid}",
-            "email": {"mode": "compose", "to": RECIPIENT, "subject": f"V-SI {kind} {rid} · {rec['requestId']} · {rec.get('title')}"[:180],
+            "email": {"mode": "compose", "to": RECIPIENT, "subject": f"Vi {kind} {rid} · {rec['requestId']} · {rec.get('title')}"[:180],
                       "note": "Opens a prefilled email. Automatic sending needs Gmail API delegation from an org admin."},
             "dataNote": "Demo data (synthetic Vedanta-style records). SOP lines shown are safety-verified."}
     v2.STORE.put_doc("reports", rid, json.loads(json.dumps(rep_, default=str)))
@@ -178,12 +178,12 @@ def build_report(req: ReportIn) -> dict:
                    f"{kpis['rejected']} rejected. Still open: {open_ids}. {kpis['unsafeOrFault']} unsafe or fault findings recorded in this session.")
         model = "rules"
     rid = f"RPT-{uuid.uuid4().hex[:6].upper()}"
-    rep = {"reportId": rid, "title": "V-SI Shift Field Report", "kind": "Shift report", "type": "shift", "site": SITE, "shift": _shift(now),
+    rep = {"reportId": rid, "title": "Vi Shift Field Report", "kind": "Shift report", "type": "shift", "site": SITE, "shift": _shift(now),
            "date": now.astimezone(IST).strftime("%d %b %Y"), "createdAt": now.isoformat(timespec="seconds"), "scope": scope,
-           "preparedBy": "V-SI · Vedanta Intelligence AI Agent", "requestedBy": req.requestedBy or "Supervisor", "summary": summary,
+           "preparedBy": "Vi · Vedanta Intelligence Agent", "requestedBy": req.requestedBy or "Supervisor", "summary": summary,
            "summaryModel": model, "kpis": kpis, "byVertical": list(by_vert.values()), "requests": rows, "findings": req.findings[:30],
            "recipient": RECIPIENT, "link": f"/?report={rid}",
-           "email": {"mode": "compose", "to": RECIPIENT, "subject": f"V-SI shift report {rid} · {scope} · {now.astimezone(IST).strftime('%d %b %Y')}",
+           "email": {"mode": "compose", "to": RECIPIENT, "subject": f"Vi shift report {rid} · {scope} · {now.astimezone(IST).strftime('%d %b %Y')}",
                      "note": "Opens a prefilled email. Automatic sending needs Gmail API delegation from an org admin."},
            "dataNote": "Demo data (synthetic Vedanta-style records). SOP lines shown are safety-verified."}
     v2.STORE.put_doc("reports", rid, json.loads(json.dumps(rep, default=str)))

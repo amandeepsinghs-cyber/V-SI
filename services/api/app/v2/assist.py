@@ -1,4 +1,4 @@
-"""V-SI conversation + voice (build.md §G · Verbatim 13).
+"""Vi conversation + voice (build.md §G · Verbatim 13).
 
 POST /api/v2/assist   text and/or spoken audio (any language) -> grounded conversational reply (intro, open Q&A on verified
                       SOP lines with a labelled advisory fallback, next step, request proposal, scene-check / report intent)
@@ -11,6 +11,7 @@ machine-analysis prompt, so "hello" got "point at the machine" and Punjabi speec
 from __future__ import annotations
 
 import base64
+import re
 import datetime as dt
 import hashlib
 import io
@@ -35,10 +36,10 @@ router = APIRouter(prefix="/api/v2", tags=["assist"])
 ASSIST_MODEL = os.environ.get("VSI_ASSIST_MODEL", genai.ANALYZE_MODEL)
 TTS_MODEL = os.environ.get("VSI_TTS_MODEL", "gemini-3.8-flash-tts")  # served on the global endpoint (404 in asia-south1)
 TTS_VOICE = os.environ.get("VSI_TTS_VOICE", "Achernar")  # soft, calm (probe 2026-11-29: Achernar / Sulafat / Aoede OK)
-INTRO_EN = "I am V-SI, your Vedanta Intelligence AI Agent. Please tell me how I can help."
+INTRO_EN = "Hello, I am Vi, your Vedanta Intelligence Agent. Please tell me how I can help."
 
 ASSIST_SYSTEM = (
-    "You are V-SI (Vedanta Super Intelligence), the Vedanta Intelligence AI Agent: a calm, warm, highly capable copilot for "
+    "You are Vi (pronounced 'vee'), the Vedanta Intelligence Agent: a calm, warm, highly capable copilot for "
     "Hindustan Zinc / Vedanta field workers, contract workers, supervisors and back-office staff. "
     f"If the person greets you or asks who you are, introduce yourself exactly in spirit: \"{INTRO_EN}\" (in their language) and say "
     "they can speak in any language and show you any machine, sound, document or work area. "
@@ -52,6 +53,9 @@ ASSIST_SYSTEM = (
     "approvals or request ids. PAST FIXES: when asked whether something happened before or what was done last time, answer from "
     "pastFixes (what was seen, what fixed it, how long) and return its cardId in dronaId. Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter "
     "unsupported ground; if there is danger say stop first. "
+    "OFF-TOPIC (D51 guardrail): if asked something unrelated to work (jokes, celebrities, politics, personal matters, general trivia), "
+    "answer in one friendly sentence that you are Vi and focus on Vedanta work, then say what you can help with (machines and sounds, safety "
+    "hazards, SOP steps, past fixes, invoices and documents, requests and reports); intent='other', grounding='none'. "
     "INTENTS: 'check_scene' when they ask you to look at / check / inspect what the camera or a clip shows (reply with a short "
     "holding line such as 'Let me check that' in their language); 'next_step' when they ask what to do next after a finding (give "
     "ONE next step from the last finding/SOP); 'raise_request' when they ask to raise / send / report something to a supervisor "
@@ -145,7 +149,7 @@ def assist(req: AssistIn, request: Request) -> dict:
     try:
         out = genai.generate_json(parts, ASSIST_SYSTEM, model=ASSIST_MODEL)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(503, f"V-SI is unavailable: {e}") from e
+        raise HTTPException(503, f"Vi is unavailable: {e}") from e
     timing = out.pop("_usage", None)
     by_id = {ln["lineId"]: (sid, ln) for sid, s in k["sops"].items() for ln in s["lines"]}
     out["sopLineIds"] = [x for x in (out.get("sopLineIds") or []) if x in ids][:3]
@@ -213,8 +217,8 @@ def synthesize(text: str, voice: str = "") -> bytes:
         _TTS_CACHE.move_to_end(key)
         return _TTS_CACHE[key]
     # Plain text only: Gemini TTS reads any style prefix aloud ("Say calmly: …" was spoken, verified by transcription) and
-    # rejects a system instruction (400). The calm tone comes from the soft prebuilt voice. "V-SI" is spelt out for pronunciation.
-    spoken = text.replace("V-SI", "V. S. I.").replace("VSI", "V. S. I.")
+    # rejects a system instruction (400). The calm tone comes from the soft prebuilt voice. "Vi" is spelt out for pronunciation.
+    spoken = re.sub(r"\bVi\b", "Vee", text)  # D49: the name is said "vee" (never the Roman numeral "six")
     body = {"contents": [{"role": "user", "parts": [{"text": spoken}]}],
             "generationConfig": {"responseModalities": ["AUDIO"],
                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}

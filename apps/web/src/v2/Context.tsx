@@ -205,11 +205,21 @@ export function ContextPanel({ finding, compact = false }: { finding?: Finding; 
   );
 }
 
-/** Finding card in the conversation: what V-SI saw/heard, confidence, why, steps, and the action offer. */
+/** Finding card in the conversation: what Vi saw/heard, confidence, why, steps, and the action offer. */
 export function FindingCard({ f }: { f: Finding }) {
   const { send, requests, myRequestIds, openDoc } = useV2();
   const sent = myRequestIds.map((id) => requests[id]).find((r) => r && r.title === (f.action.title || f.finding));
   const tone = f.condition === 'normal' ? 'ok' : f.condition === 'uncertain' ? 'warn' : 'bad';
+  if (f.scope === 'out_of_scope') {
+    // D51 guardrail: unrelated media → what Vi can help with (no finding, no request, nothing about people)
+    return (
+      <div className="finding f-scope">
+        <div className="bub-media">🙂 Vi · not a work item</div>
+        <div className="f-scope-text">{f.spokenReply}</div>
+        <div className="f-scope-caps">{(f.capabilities ?? []).map((c) => <span key={c} className="chip">{c}</span>)}</div>
+      </div>
+    );
+  }
   return (
     <div className={`finding f-${tone}`}>
       <div className="f-top">
@@ -253,7 +263,7 @@ export function FindingCard({ f }: { f: Finding }) {
   );
 }
 
-/** D5: what V-SI read from the invoice vs the records (rules engine is authoritative for the hold / approve decision). */
+/** D5: what Vi read from the invoice vs the records (rules engine is authoritative for the hold / approve decision). */
 export function InvoiceChecks({ f }: { f: Finding }) {
   const inv = f.invoice!;
   const ex = inv.extracted;
@@ -304,9 +314,9 @@ function InvoicePanel({ finding, compact }: { finding?: Finding; compact?: boole
       )}
       <section className="ctx-card">
         <div className="ctx-kicker">Commercial · contractor invoice</div>
-        <div className="ctx-title">{finding?.invoice?.extracted.invoiceNo ? `Invoice ${finding.invoice.extracted.invoiceNo}` : 'Show V-SI an invoice'}</div>
+        <div className="ctx-title">{finding?.invoice?.extracted.invoiceNo ? `Invoice ${finding.invoice.extracted.invoiceNo}` : 'Show Vi an invoice'}</div>
         <div className="vsi-muted" style={{ fontSize: 13 }}>
-          Photograph a printed invoice, upload a scan, or pick a sample. V-SI reads it and checks it against the contract rate, the PO,
+          Photograph a printed invoice, upload a scan, or pick a sample. Vi reads it and checks it against the contract rate, the PO,
           the service entry sheet, the PF/ESI challan for the month and the register of invoices already paid.
         </div>
         {finding?.invoice && <InvoiceChecks f={finding} />}

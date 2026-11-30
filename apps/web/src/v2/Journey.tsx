@@ -120,7 +120,7 @@ export function PersonasView({ mobile }: { mobile: boolean }) {
             <div><h4>Pain points today</h4><ul>{cur.painPoints.map((p) => <li key={p}>{p}</li>)}</ul></div>
             <div><h4>Typical questions</h4><ul>{cur.typicalQuestions.map((q) => <li key={q}>“{q}”</li>)}</ul></div>
           </div>
-          <h4>The day with V-SI</h4>
+          <h4>The day with Vi</h4>
           <ol className="pj-timeline">{cur.beats.map((b) => <li key={b.t + b.title}><b>{b.t}</b> {ICON[b.action.type]} {b.title}</li>)}</ol>
           <button type="button" className="send-btn" onClick={() => void startJourney(cur.id)}>▶ Start {cur.persona.split('·')[0].trim()}'s day</button>
         </div>

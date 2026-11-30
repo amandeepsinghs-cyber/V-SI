@@ -16,9 +16,8 @@ function TopBar({ mobile }: { mobile: boolean }) {
   return (
     <header className={`top2${mobile ? ' m' : ''}`}>
       <button type="button" className="top2-brand" onClick={() => go('home')}>
-        <span className="vsi-mark sm" aria-hidden>V</span>
-        <span className="vsi-wordmark" style={{ fontSize: mobile ? 18 : 20 }}>V-SI</span>
-        {!mobile && <span className="top2-sub">Vedanta Super Intelligence</span>}
+        <span className="vi-logo" aria-hidden>Vi</span>
+        {!mobile && <span className="top2-sub">Vedanta Intelligence</span>}
       </button>
       <nav className="top2-nav">
         {!mobile && (
@@ -104,8 +103,8 @@ export function V2App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  if (err) return <div className="splash"><div className="vsi-wordmark" style={{ fontSize: 40 }}>V-SI</div><div className="vsi-muted">API offline: {err}</div></div>;
-  if (!ready) return <div className="splash"><div className="splash-orb" /><div className="vsi-wordmark" style={{ fontSize: 44 }}>V-SI</div><div>Vedanta Super Intelligence</div></div>;
+  if (err) return <div className="splash"><div className="vsi-wordmark" style={{ fontSize: 40 }}>Vi</div><div className="vsi-muted">API offline: {err}</div></div>;
+  if (!ready) return <div className="splash"><div className="splash-orb" /><div className="vsi-wordmark" style={{ fontSize: 44 }}>Vi</div><div>Vedanta Intelligence</div></div>;
 
   const mobileView = resolveView(viewMode) === 'mobile';
   const body = !mobileView ? <Body mobile={false} /> : isPhoneViewport() ? <Body mobile /> : <DeviceFrame><Body mobile /></DeviceFrame>;

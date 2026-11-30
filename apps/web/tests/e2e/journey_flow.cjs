@@ -95,8 +95,8 @@ const ODIA = /[\u0B00-\u0B7F]/;
 
   await step('Beat 5 · guided SOP follows the conversation language (not fixed): NO-GO first, Done ×3 advances', async () => {
     const convLang = await p.evaluate(() => {
-      const m = [...document.querySelectorAll('.chat-bub:not(.welcome) .bub-media')].map((e) => e.textContent || '').reverse().find((t) => /V-SI · /.test(t));
-      return m ? (m.split('V-SI · ')[1] || '').split('✓')[0].split('Advisory')[0].trim() : 'English';
+      const m = [...document.querySelectorAll('.chat-bub:not(.welcome) .bub-media')].map((e) => e.textContent || '').reverse().find((t) => /(Vi|V-SI) · /.test(t));
+      return m ? (m.split(/(?:Vi|V-SI) · /)[1] || '').split('✓')[0].split('Advisory')[0].trim() : 'English';
     });
     await doBeat();
     await p.waitForSelector('.guide-card .guide-text', { timeout: 60000 });

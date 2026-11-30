@@ -13,8 +13,8 @@ export function Home({ mobile }: { mobile: boolean }) {
   return (
     <div className={`home2${mobile ? ' m' : ''}`}>
       <div className="home2-hero">
-        <div className="home2-mark"><span className="vsi-wordmark">V-SI</span></div>
-        <div className="home2-tag">Vedanta Super Intelligence · show it anything, ask in any language</div>
+        <div className="home2-mark"><span className="vsi-wordmark">Vi</span></div>
+        <div className="home2-tag">Vedanta Intelligence · show it anything, ask in any language</div>
         <div className="home2-bar">
           <TalkBar big onStart={() => {
             const st = useV2.getState();
@@ -24,7 +24,7 @@ export function Home({ mobile }: { mobile: boolean }) {
         </div>
         <CaptureRow />
         <button type="button" className="home2-live" onClick={() => void useV2.getState().liveStart()}>
-          🎙 Talk to V-SI live <span>a real conversation · any language · sees through your camera · raises requests by voice</span>
+          🎙 Talk to Vi live <span>a real conversation · any language · sees through your camera · raises requests by voice</span>
         </button>
       </div>
       <div className="home2-demos">
@@ -68,7 +68,7 @@ function CaptureRow() {
     void st.openDemo(st.demoId && st.demoId !== 'OPEN' ? st.demoId : 'OPEN');
   };
   return (
-    <div className="home2-capture" role="group" aria-label="Show V-SI">
+    <div className="home2-capture" role="group" aria-label="Show Vi">
       <button type="button" className="hc-btn" onClick={() => start('video')}><span>🎥</span>Video</button>
       <button type="button" className="hc-btn" onClick={() => start('audio')}><span>🔊</span>Sound</button>
       <button type="button" className="hc-btn" onClick={() => start('photo')}><span>📷</span>Photo</button>
@@ -111,7 +111,7 @@ export function Session({ mobile }: { mobile: boolean }) {
       {sample && (
         <button type="button" className="cap-btn primary" disabled={busy}
           onClick={() => void ask({ text: demo.prompt, sampleId: sample.id, mediaLabel: `${sample.kind === 'document' ? '📄' : sample.kind === 'photo' ? '📷' : '🎥'} ${sample.label}` })}>
-          {sample.kind === 'document' ? 'Check this invoice' : sample.kind === 'photo' ? 'Check this photo' : 'Ask V-SI about this clip'}
+          {sample.kind === 'document' ? 'Check this invoice' : sample.kind === 'photo' ? 'Check this photo' : 'Ask Vi about this clip'}
         </button>
       )}
     </div>
@@ -123,7 +123,7 @@ export function Session({ mobile }: { mobile: boolean }) {
         t.role === 'worker' ? (
           <div key={t.id} className="bub worker">{t.mediaLabel && <div className="bub-media">{t.mediaLabel}</div>}{t.text}</div>
         ) : t.live ? (
-          <div key={t.id} className="bub vsi live-bub"><div className="bub-media">🔊 V-SI · Gemini Live</div>{t.text}</div>
+          <div key={t.id} className="bub vsi live-bub"><div className="bub-media">🔊 Vi · Gemini Live</div>{t.text}</div>
         ) : t.finding ? (
           <FindingCard key={t.id} f={t.finding} />
         ) : t.guide ? (
@@ -133,7 +133,7 @@ export function Session({ mobile }: { mobile: boolean }) {
         ) : t.welcome || t.chat ? (
           <ChatBubble key={t.id} t={t} />
         ) : (
-          <div key={t.id} className="bub err">V-SI couldn't analyse that: {t.error}</div>
+          <div key={t.id} className="bub err">Vi couldn't analyse that: {t.error}</div>
         ),
       )}
       {busy && <div className="bub vsi thinking"><span className="dots"><i /><i /><i /></span> Looking, listening, checking SOPs and past fixes…</div>}
@@ -221,7 +221,7 @@ function ChatBubble({ t }: { t: Turn }) {
   return (
     <div className={`bub vsi chat-bub${t.welcome ? ' welcome' : ''}`}>
       <div className="bub-media">
-        🔊 V-SI{c?.language && c.language !== 'English' ? ` · ${c.language}` : ''}
+        🔊 Vi{c?.language && c.language !== 'English' ? ` · ${c.language}` : ''}
         {c?.grounding === 'sop' && <span className="g-tag sop">✓ Vedanta SOP</span>}
         {c?.grounding === 'advisory' && <span className="g-tag adv">Advisory · not from a Vedanta SOP</span>}
       </div>
@@ -318,7 +318,7 @@ export function ReportView() {
           {r && (
             <article className="a4">
               <header className="a4-head">
-                <div><span className="vsi-wordmark">V-SI</span> <b>{r.title}</b><div className="a4-sub">{r.kind} · {r.site}</div></div>
+                <div><span className="vsi-wordmark">Vi</span> <b>{r.title}</b><div className="a4-sub">{r.kind} · {r.site}</div></div>
                 <div className="a4-meta"><div>{r.date} · Shift {r.shift}</div><div>Scope: {r.scope}</div><div>To: {r.recipient}</div></div>
               </header>
               <section><h4>Summary</h4><p>{r.summary}</p></section>

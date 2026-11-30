@@ -43,7 +43,7 @@ const GURMUKHI = /[\u0A00-\u0A7F]/;
     await w.goto(`${BASE}/?view=desktop&demo=OPEN`);
     await w.waitForSelector('.chat-bub.welcome', { timeout: 15000 });
     const t = await w.textContent('.chat-bub.welcome');
-    if (!/Vedanta Intelligence AI Agent/.test(t)) throw new Error(`welcome text: ${t}`);
+    if (!/Hello, I am Vi, your Vedanta Intelligence Agent/.test(t)) throw new Error(`welcome text: ${t}`);
     await shot('c01_welcome');
   });
 
@@ -53,7 +53,7 @@ const GURMUKHI = /[\u0A00-\u0A7F]/;
     await w.press('.sess-bar .tb-input', 'Enter');
     await w.waitForFunction((k) => document.querySelectorAll('.chat-bub').length > k, n, { timeout: 30000 });
     const t = await lastVsi();
-    if (!/V-SI/.test(t) || /point at the machine/i.test(t)) throw new Error(`reply: ${t}`);
+    if (!/\bVi\b/.test(t) || /V-SI|point at the machine/i.test(t)) throw new Error(`reply: ${t}`);
     await shot('c02_hello');
   });
 

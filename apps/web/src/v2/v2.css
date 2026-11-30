@@ -540,3 +540,13 @@
 .appr.m .appr-tools { width: 100%; min-width: 0; }
 .appr.m .appr-tools .appr-role { width: 100%; min-width: 0; box-sizing: border-box; }
 .appr.m .appr-head { min-width: 0; max-width: 100%; }
+
+/* ---------- §N simplified Vi logo (D49) ---------- */
+.vi-logo { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #005298 0%, #2FD3C6 55%, #71B32F 100%);
+  color: #fff; font-weight: 700; font-size: 16px; letter-spacing: 0; line-height: 1; flex: none; }
+.v2.m .vi-logo { width: 30px; height: 30px; font-size: 14px; }
+.home2-mark .vsi-wordmark { letter-spacing: -0.01em; }
+/* D51 capability card */
+.finding.f-scope { border-left: 4px solid #8ab4f8; }
+.f-scope-text { margin-top: 4px; font-size: 14.5px; line-height: 1.45; }
+.f-scope-caps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
