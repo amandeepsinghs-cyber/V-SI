@@ -15,6 +15,7 @@ from app.v2.api import router as v2_router
 from app.v2.live import router as v2_live_router
 from app.v2.assist import router as v2_assist_router
 from app.v2.reports import router as v2_reports_router
+from app.v2.journeys import router as v2_journeys_router
 from app.config import settings
 from app.contracts import (
     ApproveRequest,
@@ -36,6 +37,7 @@ app.include_router(v2_router)
 app.include_router(v2_live_router)
 app.include_router(v2_assist_router)
 app.include_router(v2_reports_router)
+app.include_router(v2_journeys_router)
 if (settings.knowledge_dir / "v2").exists():
     app.mount("/kb2", StaticFiles(directory=settings.knowledge_dir / "v2"), name="kb2")
 # Narrative deck (V04/V06 · build.md §G5): same origin, behind the same IAP sign-in, embeds the live app.
@@ -46,6 +48,15 @@ if _DECK.exists():
         return RedirectResponse("/deck/")
 
     app.mount("/deck", StaticFiles(directory=_DECK, html=True), name="deck")
+# Full persona map (V02/V04 research board, 27 roles) — linked from the Personas view (D39)
+_PERSONAS = settings.knowledge_dir.parent / "persona_system"
+if (_PERSONAS / "board").exists():
+    @app.get("/persona-map/", include_in_schema=False)
+    @app.get("/persona-map", include_in_schema=False)
+    def persona_map() -> RedirectResponse:
+        return RedirectResponse("/persona-system/board/persona_map.html")
+
+    app.mount("/persona-system", StaticFiles(directory=_PERSONAS), name="persona-system")
 USE_KB = kb.available()
 if USE_KB:
     app.mount("/kb/scenes", StaticFiles(directory=settings.knowledge_dir / "scenes"), name="kb-scenes")

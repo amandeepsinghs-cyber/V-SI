@@ -15,6 +15,10 @@ COPY services/api/pyproject.toml services/api/uv.lock services/api/
 RUN cd services/api && uv sync --frozen --no-dev
 COPY services/api/ services/api/
 COPY persona_system/data/vsi_runtime_manifest.json persona_system/data/
+COPY persona_system/board/ persona_system/board/
+COPY persona_system/data/ persona_system/data/
+COPY persona_system/avatars/ persona_system/avatars/
+COPY persona_system/dossiers/ persona_system/dossiers/
 COPY app/synthetic_kb/ app/synthetic_kb/
 COPY knowledge/ knowledge/
 COPY narrative_deck/ narrative_deck/

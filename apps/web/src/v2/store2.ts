@@ -1,11 +1,11 @@
 import { create } from 'zustand';
-import { api2, blobToBase64, toWav, type AssetCard, type ChatReply, type Demo, type Finding, type Report, type ReqRecord } from './api2';
+import { api2, blobToBase64, toWav, type AssetCard, type ChatReply, type Demo, type Finding, type GuideSteps, type Journey, type Report, type ReqRecord } from './api2';
 import { speak as speakVoice, stopSpeaking } from './voice2';
 import { startLive, type LiveHandle } from './live';
 
 export const INTRO = 'I am V-SI, your Vedanta Intelligence AI Agent. Please tell me how I can help.';
 
-export type V2View = 'home' | 'session' | 'approvals';
+export type V2View = 'home' | 'session' | 'approvals' | 'personas';
 export type CaptureKind = 'video' | 'audio' | 'photo' | 'camera';
 export type LiveState = { state: 'connecting' | 'live' | 'speaking' | 'error'; t0: number; info?: string };
 /** A captured or attached clip waiting for review: preview → (optional question) → Send to V-SI, or Retake (D32). */
@@ -26,6 +26,7 @@ export interface Turn {
   chat?: ChatReply;
   welcome?: boolean;
   report?: Report;
+  guide?: GuideSteps & { idx: number; done?: boolean };
   requestSent?: string;
   error?: string;
   live?: boolean;
@@ -56,6 +57,14 @@ interface V2State {
   ask: (p: { text: string; media?: { mimeType: string; data: string }[]; sampleId?: string; mediaLabel?: string }) => Promise<Finding | null>;
   talk: (p: { text?: string; audio?: string; frame?: string | null }) => Promise<void>;
   makeReport: (scope?: 'session' | 'all') => Promise<Report | null>;
+  journeys: Journey[];
+  journey: { id: string; beat: number } | null;
+  startJourney: (id: string) => Promise<void>;
+  runBeat: () => Promise<void>;
+  stepJourney: (d: 1 | -1) => void;
+  endJourney: () => void;
+  startGuide: (sopId: string, lang?: string) => Promise<void>;
+  guideMove: (turnId: string, d: 1 | -1 | 0) => void;
   draft: Draft | null;
   setDraft: (d: Draft | null) => void;
   sendDraft: (q: { text?: string; questionAudio?: string }) => Promise<void>;
@@ -115,6 +124,8 @@ export const useV2 = create<V2State>((set, get) => ({
   speak: true,
   autoLive: false,
   reportId: null,
+  journeys: [],
+  journey: null,
   draft: null,
   pendingCapture: null,
   live: null,
@@ -123,11 +134,15 @@ export const useV2 = create<V2State>((set, get) => ({
   init: async () => {
     const d = await api2.demos();
     set({ demos: d.demos, model: d.modelAnalyze });
+    const jr = await api2.journeys().catch(() => ({ journeys: [] as Journey[] }));
+    set({ journeys: jr.journeys });
     const p = new URLSearchParams(window.location.search);
     const demo = p.get('demo');
     if (demo && d.demos.some((x) => x.demoId === demo)) await get().openDemo(demo);
     if (p.get('screen') === 'approvals') set({ view: 'approvals' });
     if (p.get('report')) set({ reportId: p.get('report') });
+    if (p.get('screen') === 'personas') set({ view: 'personas' });
+    if (p.get('journey')) await get().startJourney(p.get('journey')!); // deep link for presenters: ?journey=J-P07
     if (typeof EventSource !== 'undefined') {
       const es = new EventSource('/api/v2/requests/stream');
       es.onmessage = (e) => {
@@ -152,6 +167,8 @@ export const useV2 = create<V2State>((set, get) => ({
     if (!demo) return;
     stopSpeaking();
     get().setDraft(null);
+    const jr = get().journey;
+    if (jr && get().journeys.find((x) => x.id === jr.id)?.demoId !== demoId) set({ journey: null });
     if (liveHandle && demoId !== get().demoId) get().liveStop(); // the live session is grounded in one demo's SOPs
     set({ demoId, view: 'session', turns: [welcomeTurn()], asset: null });
     // D28: V-SI introduces itself (spoken once per visit; when Live starts, Live greets instead)
@@ -268,6 +285,90 @@ export const useV2 = create<V2State>((set, get) => ({
     set({ draft: d });
   },
   setPendingCapture: (pendingCapture) => set({ pendingCapture }),
+
+  // ---------------- Persona journeys (§J · D37) — every beat runs a real feature, nothing is canned
+  startJourney: async (id) => {
+    const j = get().journeys.find((x) => x.id === id) ?? (await api2.journeys()).journeys.find((x) => x.id === id);
+    if (!j) return;
+    await get().openDemo(j.demoId);
+    set({ journey: { id, beat: 0 } });
+  },
+  stepJourney: (d) => {
+    const cur = get().journey;
+    const j = cur && get().journeys.find((x) => x.id === cur.id);
+    if (!cur || !j) return;
+    set({ journey: { id: cur.id, beat: Math.max(0, Math.min(j.beats.length - 1, cur.beat + d)) } });
+  },
+  endJourney: () => set({ journey: null }),
+  runBeat: async () => {
+    const cur = get().journey;
+    const j = cur && get().journeys.find((x) => x.id === cur.id);
+    if (!cur || !j) return;
+    const b = j.beats[cur.beat];
+    const a = b.action;
+    if (get().view !== 'session') set({ view: 'session' });
+    const lastFinding = [...get().turns].reverse().find((t) => t.finding)?.finding;
+    switch (a.type) {
+      case 'ask':
+        await get().talk({ text: a.text ?? '' });
+        break;
+      case 'live':
+        if (await get().liveStart()) get().notify(`🎙 Live is on — say: “${a.say}”`);
+        break;
+      case 'sample': {
+        const demo = get().demos.find((d) => d.demoId === j.demoId);
+        const s = demo?.samples.find((x) => x.id === a.sampleId);
+        await get().ask({ text: a.text ?? '', sampleId: a.sampleId, mediaLabel: `${s?.kind === 'document' ? '📄' : s?.kind === 'photo' ? '📷' : '🎥'} ${s?.label ?? a.sampleId}` });
+        break;
+      }
+      case 'guide':
+        await get().startGuide(a.sopId ?? '', a.lang ?? 'English');
+        break;
+      case 'send':
+        if (lastFinding) await get().send(lastFinding);
+        else get().notify('Run the check first, then send the request.');
+        break;
+      case 'approve': {
+        const mine = get().myRequestIds.map((id) => get().requests[id]).filter(Boolean).reverse();
+        const pending = mine.find((r) => r.status === 'pending_approval');
+        if (pending) {
+          await get().decide(pending.requestId, 'approve');
+          get().notify(`✓ ${pending.requestId} approved by ${pending.approver}`);
+        } else get().notify('No request waiting — send one first.');
+        break;
+      }
+      case 'report':
+        await get().makeReport('session');
+        break;
+    }
+  },
+
+  // ---------------- Guided step-by-step SOP (§J2 · D38): verified lines, NO-GO first, in the worker's language, spoken
+  startGuide: async (sopId, lang = 'English') => {
+    set({ busy: true });
+    try {
+      const g = await api2.guide(sopId, lang);
+      const id = uid();
+      set((s) => ({ busy: false, turns: [...s.turns, { id, role: 'vsi', text: '', guide: { ...g, idx: 0 } }] }));
+      get().guideMove(id, 0);
+    } catch (e) {
+      set({ busy: false });
+      get().notify(`Guide unavailable: ${(e as Error).message}`);
+    }
+  },
+  guideMove: (turnId, d) => {
+    const t = get().turns.find((x) => x.id === turnId);
+    if (!t?.guide) return;
+    const g = t.guide;
+    const atEnd = d === 1 && g.idx >= g.steps.length - 1;
+    const idx = atEnd ? g.idx : Math.max(0, Math.min(g.steps.length - 1, g.idx + d));
+    set((s) => ({ turns: s.turns.map((x) => (x.id === turnId && x.guide ? { ...x, guide: { ...x.guide, idx, done: atEnd || x.guide.done } } : x)) }));
+    if (atEnd) return;
+    const st = g.steps[idx];
+    const say = `${st.kind === 'nogo' ? '' : `${idx + 1 - g.steps.filter((x) => x.kind === 'nogo').length}. `}${st.text}`;
+    if (liveOn()) get().liveSay(`[system update] Read this SOP step to the worker in ${g.lang}, exactly, in one breath, then wait: ${st.text}`, 'context');
+    else if (get().speak) void speakVoice(say);
+  },
 
   // ---------------- Gemini Live (D34–D36)
   liveStart: async () => {

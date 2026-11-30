@@ -8,9 +8,9 @@ const OUT = process.argv[2] || '.';
 const AUTH = process.env.VSI_BEARER ? { extraHTTPHeaders: { Authorization: `Bearer ${process.env.VSI_BEARER}` } } : {};
 const SCREENS = [
   ['home', '/'], ['open', '/?demo=OPEN'], ['d1', '/?demo=D1'], ['d2', '/?demo=D2'], ['d3', '/?demo=D3'], ['d4', '/?demo=D4'],
-  ['d5', '/?demo=D5'], ['approvals', '/?screen=approvals'],
+  ['d5', '/?demo=D5'], ['approvals', '/?screen=approvals'], ['personas', '/?screen=personas'], ['journey', '/?journey=J-P07'],
 ];
-const MUST_SEE = { home: ['.home2-live', '.talkbar', '.v2-tabs'], approvals: ['.v2-tabs'] };
+const MUST_SEE = { home: ['.home2-live', '.talkbar', '.v2-tabs'], approvals: ['.v2-tabs'], personas: ['.v2-tabs', '.pj-start'] };
 const SESSION_MUST = ['.talkbar .tb-btn.mic', '.cap-video', '.cap-sound', '.cap-photo', '.talkbar', '.v2-tabs', '.m-ctx-chip'];
 
 (async () => {
@@ -46,7 +46,7 @@ const SESSION_MUST = ['.talkbar .tb-btn.mic', '.cap-video', '.cap-sound', '.cap-
         if (el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1) clipped.push(`label "${el.textContent.trim()}" truncated`);
       }
       return { pageOverflow: doc.scrollHeight > innerHeight + 1 || doc.scrollWidth > innerWidth + 1, scrollers, hidden, clipped: clipped.slice(0, 6) };
-    }, [name === 'home' ? MUST_SEE.home : name === 'approvals' ? MUST_SEE.approvals : SESSION_MUST, frameSel]);
+    }, [name === 'home' ? MUST_SEE.home : name === 'approvals' ? MUST_SEE.approvals : name === 'personas' ? MUST_SEE.personas : SESSION_MUST, frameSel]);
     await page.screenshot({ path: `${OUT}/fit_${tag}_${name}.png` });
     const ok = !r.pageOverflow && r.scrollers.length === 0 && r.hidden.length === 0 && r.clipped.length === 0;
     if (!ok) fails.push({ tag, name, ...r });
@@ -58,7 +58,7 @@ const SESSION_MUST = ['.talkbar .tb-btn.mic', '.cap-video', '.cap-sound', '.cap-
     for (const [name, path] of SCREENS) {
       const sep = path.includes('?') ? '&' : '?';
       await p.goto(`${BASE}${path}${query ? sep + query : ''}`);
-      await p.waitForSelector(name === 'home' ? '.home2' : name === 'approvals' ? '.appr' : '.sess', { timeout: 20000 });
+      await p.waitForSelector(name === 'home' ? '.home2' : name === 'approvals' ? '.appr' : name === 'personas' ? '.pj-card' : name === 'journey' ? '.pj-bar' : '.sess', { timeout: 20000 });
       await p.waitForTimeout(900);
       await check(p, tag, name, frameSel);
     }

@@ -161,6 +161,8 @@ export interface ChatReply {
   sopLineIds: string[];
   citations: Citation[];
   request: { title: string; finding: string; priority: string; actionType: string } | null;
+  dronaId?: string | null;
+  drona?: Drona | null;
   latencyMs: number;
 }
 export interface Report {
@@ -185,6 +187,35 @@ export interface Report {
   link: string;
   email: { mode: string; to: string; subject: string; note: string };
   dataNote: string;
+}
+export interface JourneyBeat {
+  t: string;
+  title: string;
+  story: string;
+  action: { type: 'ask' | 'live' | 'sample' | 'guide' | 'send' | 'approve' | 'report'; text?: string; say?: string; sampleId?: string; sopId?: string; lang?: string };
+  expect: string;
+}
+export interface Journey {
+  id: string;
+  demoId: string;
+  personaId: string;
+  persona: string;
+  role: string;
+  site: string;
+  shift: string;
+  languages: string[];
+  minutes: number;
+  approver: string;
+  avatarUrl: string | null;
+  painPoints: string[];
+  typicalQuestions: string[];
+  beats: JourneyBeat[];
+}
+export interface GuideSteps {
+  sopId: string;
+  title: string;
+  lang: string;
+  steps: { lineId: string; n: number; kind: 'nogo' | 'step'; text: string; original: string }[];
 }
 export interface SopDocV2 {
   sopId: string;
@@ -266,6 +297,8 @@ export const api2 = {
     j<ChatReply>('/api/v2/assist', { method: 'POST', body: JSON.stringify(b) }),
   transcribe: (audio: { mimeType: string; data: string }) =>
     j<{ transcript: string; language: string }>('/api/v2/transcribe', { method: 'POST', body: JSON.stringify({ audio }) }),
+  journeys: () => j<{ journeys: Journey[] }>('/api/v2/journeys'),
+  guide: (sopId: string, lang: string) => j<GuideSteps>(`/api/v2/guide/${sopId}?lang=${encodeURIComponent(lang)}`),
   createReport: (b: { demoId?: string; findings?: Record<string, unknown>[]; requestedBy?: string; requestIds?: string[] }) =>
     j<Report>('/api/v2/reports', { method: 'POST', body: JSON.stringify(b) }),
   report: (id: string) => j<Report>(`/api/v2/reports/${id}`),

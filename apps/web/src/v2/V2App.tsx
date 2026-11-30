@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { DeviceFrame } from '../shell/DeviceFrame';
 import { isPhoneViewport, resolveView, useUi } from '../state/ui';
 import { Approvals, DocViewer, Home, ReportView, Session } from './Screens';
+import { PersonasView } from './Journey';
 import { useV2 } from './store2';
 import './v2.css';
 
@@ -22,6 +23,7 @@ function TopBar({ mobile }: { mobile: boolean }) {
         {!mobile && (
           <>
             <button type="button" className={view === 'home' ? 'on' : ''} onClick={() => go('home')}>Home</button>
+            <button type="button" className={view === 'personas' ? 'on' : ''} onClick={() => go('personas')}>Personas</button>
             <button type="button" className={view === 'session' ? 'on' : ''} onClick={() => go('session')}>Session</button>
             <button type="button" className={view === 'approvals' ? 'on' : ''} onClick={() => go('approvals')}>
               Approvals{pending > 0 && <span className="nav-badge">{pending}</span>}
@@ -52,10 +54,12 @@ function Body({ mobile }: { mobile: boolean }) {
         )}
         {view === 'session' && <Session mobile={mobile} />}
         {view === 'approvals' && <Approvals mobile={mobile} />}
+        {view === 'personas' && <PersonasView mobile={mobile} />}
       </main>
       {mobile && (
         <nav className="v2-tabs">
           <button type="button" className={view === 'home' ? 'on' : ''} onClick={() => useV2.getState().go('home')}>◉<span>Home</span></button>
+          <button type="button" className={view === 'personas' ? 'on' : ''} onClick={() => useV2.getState().go('personas')}>👷<span>Personas</span></button>
           <button type="button" className={view === 'session' ? 'on' : ''} onClick={() => useV2.getState().go('session')}>◎<span>Session</span></button>
           <button type="button" className={view === 'approvals' ? 'on' : ''} onClick={() => useV2.getState().go('approvals')}>✓<span>Approvals</span></button>
         </nav>

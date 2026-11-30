@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { attachFile, CaptureStage, TalkBar } from './Capture';
 import { ContextPanel, FindingCard } from './Context';
+import { GuideCard, JourneyBar } from './Journey';
 import { api2, type Report, type SopDocV2 } from './api2';
 import { statusLabel, useV2, type CaptureKind, type Turn } from './store2';
 
 /* ------------------------------ Home: Google-like talkable page ------------------------------ */
 export function Home({ mobile }: { mobile: boolean }) {
-  const { demos, openDemo, go, requests } = useV2();
+  const { demos, openDemo, go, requests, journeys } = useV2();
   const pending = Object.values(requests).filter((r) => r.status === 'pending_approval').length;
   return (
     <div className={`home2${mobile ? ' m' : ''}`}>
@@ -30,6 +31,10 @@ export function Home({ mobile }: { mobile: boolean }) {
           <button key={d.demoId} type="button" className={`demo-card${mobile ? ' tile' : ''}`} onClick={() => void openDemo(d.demoId)}>
             {d.demoId === 'OPEN' ? <div className="demo-ph live-ph"><span>◎</span><b>LIVE</b></div> : d.samples[0]?.posterUrl ? <img loading="lazy" src={(() => { const x = d.samples.find((s) => s.condition === 'fault') ?? d.samples[0]; return x.thumbUrl ?? x.posterUrl!; })()} alt="" /> : <div className="demo-ph">{d.demoId}</div>}
             <div className="demo-body">
+              {journeys.some((j) => j.demoId === d.demoId) && (
+                <span role="button" tabIndex={0} className="demo-journey" title="Day-in-the-life journey"
+                  onClick={(e) => { e.stopPropagation(); void useV2.getState().startJourney(journeys.find((j) => j.demoId === d.demoId)!.id); }}>▶ Day</span>
+              )}
               <div className="demo-vert">{d.vertical} · {d.demoId}</div>
               <div className="demo-title">{d.title}</div>
               <div className="demo-sub">{d.assetName}</div>
@@ -82,6 +87,7 @@ function CaptureRow() {
 /* ------------------------------ Session: capture + conversation + context ------------------------------ */
 export function Session({ mobile }: { mobile: boolean }) {
   const { demos, demoId, turns, busy, ask, asset } = useV2();
+  const journeyOn = useV2((st) => !!st.journey);
   const demo = demos.find((d) => d.demoId === demoId);
   const [sampleId, setSampleId] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -119,6 +125,8 @@ export function Session({ mobile }: { mobile: boolean }) {
           <div key={t.id} className="bub vsi live-bub"><div className="bub-media">🔊 V-SI · Gemini Live</div>{t.text}</div>
         ) : t.finding ? (
           <FindingCard key={t.id} f={t.finding} />
+        ) : t.guide ? (
+          <GuideCard key={t.id} t={t} />
         ) : t.report ? (
           <ReportBubble key={t.id} r={t.report} />
         ) : t.welcome || t.chat ? (
@@ -154,8 +162,9 @@ export function Session({ mobile }: { mobile: boolean }) {
       <div className="sess m">
         <div className="m-top">
           <CaptureStage sampleUrl={sample?.videoUrl} sampleImage={sample?.imageUrl} />
-          {mSamples}
+          {!journeyOn && mSamples}
         </div>
+        <JourneyBar />
         <button type="button" className={`m-ctx-chip${lastFinding && lastFinding.condition !== 'normal' ? ' alert' : ''}`} onClick={() => setSheet(true)}>
           <span>{ctxTitle}</span><b>Details ▸</b>
         </button>
@@ -182,6 +191,7 @@ export function Session({ mobile }: { mobile: boolean }) {
             {demos.map((d) => <option key={d.demoId} value={d.demoId}>{d.demoId} · {d.title}</option>)}
           </select>
         </div>
+        <JourneyBar />
         <div className="sess-scroll">
           <CaptureStage sampleUrl={sample?.videoUrl} sampleImage={sample?.imageUrl} />
           {samples}
@@ -223,6 +233,13 @@ function ChatBubble({ t }: { t: Turn }) {
               <span className="mono">{x.sopId} · line {x.n}</span>
             </button>
           ))}
+        </div>
+      )}
+      {c?.drona && (
+        <div className="chat-drona">
+          <div className="chat-drona-h">📚 Past fix · <span className="mono">{c.drona.cardId}</span> · {c.drona.date}</div>
+          <div className="chat-drona-t"><b>Seen:</b> {c.drona.symptom}</div>
+          <div className="chat-drona-t"><b>Fixed by:</b> {c.drona.verifiedFix}</div>
         </div>
       )}
       {c?.request && (

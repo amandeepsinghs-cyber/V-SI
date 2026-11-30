@@ -49,7 +49,8 @@ ASSIST_SYSTEM = (
     "GROUNDING: for safety, procedure or maintenance questions answer from the safety-verified SOP lines provided and return the "
     "exact lineIds you used (grounding='sop'). If the SOP lines do not cover it, you may give general good practice but set "
     "grounding='advisory' and say briefly that it is advisory, not from a Vedanta SOP. Never invent SOP clauses, part numbers, "
-    "approvals or request ids. Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter "
+    "approvals or request ids. PAST FIXES: when asked whether something happened before or what was done last time, answer from "
+    "pastFixes (what was seen, what fixed it, how long) and return its cardId in dronaId. Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter "
     "unsupported ground; if there is danger say stop first. "
     "INTENTS: 'check_scene' when they ask you to look at / check / inspect what the camera or a clip shows (reply with a short "
     "holding line such as 'Let me check that' in their language); 'next_step' when they ask what to do next after a finding (give "
@@ -63,7 +64,7 @@ ASSIST_SCHEMA = (
     '"language": str (English name, e.g. "Punjabi"), "langCode": str (BCP-47, e.g. "pa-IN"), '
     '"intent": "greeting"|"question"|"next_step"|"check_scene"|"raise_request"|"report"|"other", '
     '"reply": str (≤ 3 short sentences, their language), "grounding": "sop"|"advisory"|"none", "sopLineIds": [str] (≤ 3, exact), '
-    '"request": {"title": str (≤ 10 words, English), "finding": str (≤ 25 words, English), "priority": "P1"|"P2"|"P3", '
+    '"dronaId": str|null (cardId of a past fix you used), "request": {"title": str (≤ 10 words, English), "finding": str (≤ 25 words, English), "priority": "P1"|"P2"|"P3", '
     '"actionType": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"} | null}'
 )
 
@@ -128,6 +129,10 @@ def assist(req: AssistIn, request: Request) -> dict:
         "cameraOn": req.hasCamera,
         "lastFinding": req.lastFinding,
         "recentConversation": [t.model_dump() for t in req.history[-6:]],
+        # D40: past fixes (Saksham DRONA) for this machine / area, so "has this happened before?" is answered from history
+        "pastFixes": [{x: d.get(x) for x in ("cardId", "componentId", "symptom", "rootCause", "verifiedFix", "outcome", "date")}
+                      for d in k["drona"] if (asset and d["assetId"] == asset["assetId"]) or
+                      (demo and not asset and d["assetId"] is None and demo["demoId"] in ("D5",))][:6],
         "verifiedSopLines": lines,
     }
     parts: list[dict] = []
@@ -147,6 +152,8 @@ def assist(req: AssistIn, request: Request) -> dict:
     out["citations"] = [{"sopId": by_id[x][0], "lineId": x, "n": by_id[x][1]["n"], "text": by_id[x][1]["text"]} for x in out["sopLineIds"]]
     if out.get("grounding") == "sop" and not out["citations"]:
         out["grounding"] = "advisory"  # never claim SOP grounding without a valid verified line
+    dr = next((d for d in k["drona"] if d["cardId"] == out.get("dronaId")), None)
+    out["dronaId"], out["drona"] = (dr["cardId"], dr) if dr else (None, None)
     rq = out.get("request")
     if out.get("intent") != "raise_request" or not isinstance(rq, dict) or not rq.get("title"):
         out["request"] = None
