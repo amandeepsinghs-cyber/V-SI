@@ -103,6 +103,7 @@ export interface Finding {
   hotspot?: string | null;
   condition: 'normal' | 'fault' | 'unsafe' | 'uncertain';
   finding: string;
+  findingEn?: string;
   seen: string[];
   heard: string[];
   confidence: number;
@@ -142,7 +143,8 @@ export interface ReqRecord {
   sopLineIds: string[];
   evidence: string | null;
   requestedBy: string;
-  status: 'pending_approval' | 'approved' | 'rejected' | 'next_step' | 'eptw_issued' | 'crew_dispatched';
+  status: 'pending_approval' | 'approved' | 'rejected' | 'next_step' | 'eptw_issued' | 'crew_dispatched' | 'closed';
+  closure?: { fix: string; minutes?: number | null; by: string; dronaId: string; at: string };
   doneLabel?: string;
   actionType?: string | null;
   approver: string;
@@ -163,10 +165,13 @@ export interface ChatReply {
   request: { title: string; finding: string; priority: string; actionType: string } | null;
   dronaId?: string | null;
   drona?: Drona | null;
+  reportType?: 'shift' | 'wcr' | 'incident' | null;
   latencyMs: number;
 }
 export interface Report {
   reportId: string;
+  type?: 'shift' | 'wcr' | 'incident';
+  job?: { machine: unknown; parts: Part[]; pastFix: Drona | null; closure?: ReqRecord['closure']; timeline: ReqRecord['timeline'] };
   title: string;
   kind: string;
   site: string;
@@ -188,11 +193,18 @@ export interface Report {
   email: { mode: string; to: string; subject: string; note: string };
   dataNote: string;
 }
+export interface Mis {
+  verticals: { vertical: string; total: number; pending: number; approved: number; rejected: number; closed: number; p1Open: number; medianDecisionMin: number | null; oldestPendingMin: number }[];
+  latency: { n: number; p50s: number | null; p90s: number | null };
+  pastFixes: number;
+  writtenBack: number;
+  at: string;
+}
 export interface JourneyBeat {
   t: string;
   title: string;
   story: string;
-  action: { type: 'ask' | 'live' | 'sample' | 'guide' | 'send' | 'approve' | 'report'; text?: string; say?: string; sampleId?: string; sopId?: string; lang?: string };
+  action: { type: 'ask' | 'live' | 'sample' | 'guide' | 'send' | 'approve' | 'report'; text?: string; say?: string; sampleId?: string; sopId?: string };
   expect: string;
 }
 export interface Journey {
@@ -298,14 +310,18 @@ export const api2 = {
   transcribe: (audio: { mimeType: string; data: string }) =>
     j<{ transcript: string; language: string }>('/api/v2/transcribe', { method: 'POST', body: JSON.stringify({ audio }) }),
   journeys: () => j<{ journeys: Journey[] }>('/api/v2/journeys'),
-  guide: (sopId: string, lang: string) => j<GuideSteps>(`/api/v2/guide/${sopId}?lang=${encodeURIComponent(lang)}`),
-  createReport: (b: { demoId?: string; findings?: Record<string, unknown>[]; requestedBy?: string; requestIds?: string[] }) =>
+  guide: (sopId: string, lang: string, like: string) => j<GuideSteps>(`/api/v2/guide/${sopId}?lang=${encodeURIComponent(lang)}&like=${encodeURIComponent(like)}`),
+  createReport: (b: { demoId?: string; findings?: Record<string, unknown>[]; requestedBy?: string; requestIds?: string[]; type?: 'shift' | 'wcr' | 'incident'; requestId?: string }) =>
     j<Report>('/api/v2/reports', { method: 'POST', body: JSON.stringify(b) }),
   report: (id: string) => j<Report>(`/api/v2/reports/${id}`),
   createRequest: (b: Partial<ReqRecord> & { demoId: string; assetId: string; title: string; finding: string }) =>
     j<ReqRecord>('/api/v2/requests', { method: 'POST', body: JSON.stringify(b) }),
-  decide: (id: string, decision: 'approve' | 'reject', by: string) =>
-    j<ReqRecord>(`/api/v2/requests/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, by }) }),
+  decide: (id: string, decision: 'approve' | 'reject', by: string, role = '') =>
+    j<ReqRecord>(`/api/v2/requests/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision, by, role }) }),
+  closeJob: (id: string, fix: string, minutes?: number) =>
+    j<{ request: ReqRecord; drona: Drona }>(`/api/v2/requests/${id}/close`, { method: 'POST', body: JSON.stringify({ fix, minutes }) }),
+  drona: (q: string) => j<{ cards: (Drona & { source?: string; verifiedBy?: string })[]; total: number }>(`/api/v2/drona?q=${encodeURIComponent(q)}`),
+  mis: () => j<Mis>('/api/v2/mis'),
 };
 
 export const blobToBase64 = (b: Blob) =>

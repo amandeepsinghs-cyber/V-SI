@@ -64,7 +64,7 @@ ASSIST_SCHEMA = (
     '"language": str (English name, e.g. "Punjabi"), "langCode": str (BCP-47, e.g. "pa-IN"), '
     '"intent": "greeting"|"question"|"next_step"|"check_scene"|"raise_request"|"report"|"other", '
     '"reply": str (≤ 3 short sentences, their language), "grounding": "sop"|"advisory"|"none", "sopLineIds": [str] (≤ 3, exact), '
-    '"dronaId": str|null (cardId of a past fix you used), "request": {"title": str (≤ 10 words, English), "finding": str (≤ 25 words, English), "priority": "P1"|"P2"|"P3", '
+    '"dronaId": str|null (cardId of a past fix you used), "reportType": "shift"|"wcr"|"incident"|null (when intent is report: WCR = work completion report for a finished job; incident = hazard / incident report; else shift), "request": {"title": str (≤ 10 words, English), "finding": str (≤ 25 words, English), "priority": "P1"|"P2"|"P3", '
     '"actionType": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"} | null}'
 )
 
@@ -131,7 +131,7 @@ def assist(req: AssistIn, request: Request) -> dict:
         "recentConversation": [t.model_dump() for t in req.history[-6:]],
         # D40: past fixes (Saksham DRONA) for this machine / area, so "has this happened before?" is answered from history
         "pastFixes": [{x: d.get(x) for x in ("cardId", "componentId", "symptom", "rootCause", "verifiedFix", "outcome", "date")}
-                      for d in k["drona"] if (asset and d["assetId"] == asset["assetId"]) or
+                      for d in v2.drona_all() if (asset and d["assetId"] == asset["assetId"]) or
                       (demo and not asset and d["assetId"] is None and demo["demoId"] in ("D5",))][:6],
         "verifiedSopLines": lines,
     }
@@ -152,7 +152,7 @@ def assist(req: AssistIn, request: Request) -> dict:
     out["citations"] = [{"sopId": by_id[x][0], "lineId": x, "n": by_id[x][1]["n"], "text": by_id[x][1]["text"]} for x in out["sopLineIds"]]
     if out.get("grounding") == "sop" and not out["citations"]:
         out["grounding"] = "advisory"  # never claim SOP grounding without a valid verified line
-    dr = next((d for d in k["drona"] if d["cardId"] == out.get("dronaId")), None)
+    dr = next((d for d in v2.drona_all() if d["cardId"] == out.get("dronaId")), None)
     out["dronaId"], out["drona"] = (dr["cardId"], dr) if dr else (None, None)
     rq = out.get("request")
     if out.get("intent") != "raise_request" or not isinstance(rq, dict) or not rq.get("title"):

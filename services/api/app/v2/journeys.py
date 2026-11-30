@@ -8,6 +8,7 @@ GET /api/v2/guide/{sop_id}      guided step-by-step SOP: NO-GO lines first, then
 from __future__ import annotations
 
 import json
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -63,7 +64,7 @@ def guide_steps(sop_id: str, lang: str = "English") -> dict:
     if not lines:
         raise HTTPException(409, "SOP is not safety-verified; guided mode only uses verified SOPs")
     lines = [ln for ln in lines if ln["kind"] == "nogo"] + [ln for ln in lines if ln["kind"] == "step"]  # safety rules first
-    lang = (lang or "English").strip() or "English"
+    lang = re.sub(r"\s*\(.*?\)", "", (lang or "English")).strip() or "English"  # "Hindi (Devanagari)" -> "Hindi"
     key = (sop_id, lang.lower())
     with _LOCK:
         if key in _GUIDE_CACHE:
@@ -78,6 +79,8 @@ def guide_steps(sop_id: str, lang: str = "English") -> dict:
             for part in _POOL.map(lambda c: _translate_chunk(c, lang), chunks):
                 tr.update(part)
             translated = {k: (tr.get(k) or v) for k, v in texts.items()}
+            if sum(1 for k in texts if tr.get(k)) < 0.9 * len(texts):  # incomplete translation: show verified English, labelled honestly
+                translated, lang = dict(texts), "English"
         except Exception:  # noqa: BLE001  fall back to the verified English text (never invent)
             lang = "English"
     res = {"sopId": sop_id, "title": v2._clean_title(sop["title"]), "lang": lang,
@@ -87,6 +90,29 @@ def guide_steps(sop_id: str, lang: str = "English") -> dict:
     return res
 
 
+_LANG_CACHE: dict[str, str] = {}
+
+
+def detect_language(sample: str) -> str:
+    """Language of what the worker actually said or typed (any Indian language / dialect) — never fixed in advance."""
+    sample = sample.strip()[:300]
+    if not sample:
+        return ""
+    if sample in _LANG_CACHE:
+        return _LANG_CACHE[sample]
+    try:
+        out = genai.generate_json([{"text": "Which language (and script) is this? Hinglish = Hindi in Latin script. Return ONLY JSON "
+                                             '{"language": str (English name, e.g. "Punjabi", "Odia", "Hinglish", "Marwari")}\n' + sample}],
+                                  "You identify Indian languages and dialects precisely.", model=genai.ANALYZE_MODEL)
+        lang = (out.get("language") or "").strip()
+    except Exception:  # noqa: BLE001
+        lang = ""
+    _LANG_CACHE[sample] = lang
+    return lang
+
+
 @router.get("/guide/{sop_id}")
-def guide(sop_id: str, lang: str = "English") -> dict:
-    return guide_steps(sop_id, lang)
+def guide(sop_id: str, lang: str = "", like: str = "") -> dict:
+    """lang = the language already detected in the conversation; like = the worker's last words (language detected from them).
+    Neither is fixed per persona; English only when nothing is known yet."""
+    return guide_steps(sop_id, (lang or detect_language(like) or "English"))

@@ -24,7 +24,7 @@ ANALYZE_MODEL = os.environ.get("VSI_ANALYZE_MODEL", "gemini-4-argon")
 # Single-frame live checks: fastest model that passes the fixture test (chosen in step 2 verification)
 FRAME_MODEL = os.environ.get("VSI_FRAME_MODEL", "gemini-4-argon")  # PR.1: Hydrogen had 55–59 s tail spikes
 THINKING_LEVEL = os.environ.get("VSI_THINKING_LEVEL", "LOW")  # Argon supports LOW; budget/MINIMAL rejected
-CALL_TIMEOUT_S = int(os.environ.get("VSI_CALL_TIMEOUT_S", "25"))
+CALL_TIMEOUT_S = int(os.environ.get("VSI_CALL_TIMEOUT_S", "40"))  # endpoint latency varies (2–17 s on a trivial prompt, 2026-11-30): never fail a check on a slow spell
 HEDGE_AFTER_S = float(os.environ.get("VSI_HEDGE_AFTER_S", "7"))
 
 _lock = threading.Lock()

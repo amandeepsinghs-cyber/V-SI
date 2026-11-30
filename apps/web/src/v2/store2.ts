@@ -5,7 +5,7 @@ import { startLive, type LiveHandle } from './live';
 
 export const INTRO = 'I am V-SI, your Vedanta Intelligence AI Agent. Please tell me how I can help.';
 
-export type V2View = 'home' | 'session' | 'approvals' | 'personas';
+export type V2View = 'home' | 'session' | 'approvals' | 'personas' | 'library';
 export type CaptureKind = 'video' | 'audio' | 'photo' | 'camera';
 export type LiveState = { state: 'connecting' | 'live' | 'speaking' | 'error'; t0: number; info?: string };
 /** A captured or attached clip waiting for review: preview → (optional question) → Send to V-SI, or Retake (D32). */
@@ -56,14 +56,22 @@ interface V2State {
   setLang: (l: string) => void;
   ask: (p: { text: string; media?: { mimeType: string; data: string }[]; sampleId?: string; mediaLabel?: string }) => Promise<Finding | null>;
   talk: (p: { text?: string; audio?: string; frame?: string | null }) => Promise<void>;
-  makeReport: (scope?: 'session' | 'all') => Promise<Report | null>;
+  makeReport: (scope?: 'session' | 'all', type?: 'shift' | 'wcr' | 'incident', requestId?: string) => Promise<Report | null>;
+  closeJob: (id: string, fix: string, minutes?: number) => Promise<void>;
+  approverRole: string;
+  setApproverRole: (r: string) => void;
+  alerts: boolean;
+  enableAlerts: () => Promise<void>;
   journeys: Journey[];
   journey: { id: string; beat: number } | null;
   startJourney: (id: string) => Promise<void>;
-  runBeat: () => Promise<void>;
+  runBeat: (useExample?: boolean) => Promise<void>;
+  /** The language the worker is ACTUALLY using (detected from their words), never fixed per persona. */
+  convLanguage: string;
+  lastWorkerText: string;
   stepJourney: (d: 1 | -1) => void;
   endJourney: () => void;
-  startGuide: (sopId: string, lang?: string) => Promise<void>;
+  startGuide: (sopId: string) => Promise<void>;
   guideMove: (turnId: string, d: 1 | -1 | 0) => void;
   draft: Draft | null;
   setDraft: (d: Draft | null) => void;
@@ -95,6 +103,23 @@ interface V2State {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 9);
+/** D45: short two-tone alert for the approver (no audio file needed). */
+function beep() {
+  try {
+    const c = new AudioContext();
+    [880, 1320].forEach((f, i) => {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.15, c.currentTime + i * 0.18);
+      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + i * 0.18 + 0.16);
+      o.connect(g).connect(c.destination);
+      o.start(c.currentTime + i * 0.18);
+      o.stop(c.currentTime + i * 0.18 + 0.17);
+    });
+    setTimeout(() => void c.close(), 600);
+  } catch { /* ignore */ }
+}
 /** D34: one Gemini Live session for the whole app (Home + every session). The camera registers its frame source. */
 let liveHandle: LiveHandle | null = null;
 let liveFrameSource: (() => string | null) | null = null;
@@ -126,6 +151,10 @@ export const useV2 = create<V2State>((set, get) => ({
   reportId: null,
   journeys: [],
   journey: null,
+  approverRole: (() => { try { return localStorage.getItem('vsi_role') ?? ''; } catch { return ''; } })(),
+  alerts: false,
+  convLanguage: '',
+  lastWorkerText: '',
   draft: null,
   pendingCapture: null,
   live: null,
@@ -142,6 +171,7 @@ export const useV2 = create<V2State>((set, get) => ({
     if (p.get('screen') === 'approvals') set({ view: 'approvals' });
     if (p.get('report')) set({ reportId: p.get('report') });
     if (p.get('screen') === 'personas') set({ view: 'personas' });
+    if (p.get('screen') === 'library') set({ view: 'library' });
     if (p.get('journey')) await get().startJourney(p.get('journey')!); // deep link for presenters: ?journey=J-P07
     if (typeof EventSource !== 'undefined') {
       const es = new EventSource('/api/v2/requests/stream');
@@ -151,6 +181,14 @@ export const useV2 = create<V2State>((set, get) => ({
           set({ requests: Object.fromEntries(ev.requests.map((r) => [r.requestId, r])) });
         } else if (ev.request) {
           const prev = get().requests[ev.request.requestId];
+          const st = get();
+          if (!prev && ev.request.status === 'pending_approval' && st.alerts && (!st.approverRole || st.approverRole === ev.request.approver)) {
+            beep();
+            try {
+              if ('Notification' in window && Notification.permission === 'granted') new Notification(`V-SI · ${ev.request.priority} request`, { body: `${ev.request.title} — from ${ev.request.requestedBy}` });
+            } catch { /* ignore */ }
+            st.notify(`🔔 New ${ev.request.priority} request: ${ev.request.title}`);
+          }
           set((s) => ({ requests: { ...s.requests, [ev.request!.requestId]: ev.request! } }));
           if (prev && prev.status !== ev.request.status && get().myRequestIds.includes(ev.request.requestId)) {
             get().notify(`${ev.request.requestId}: ${statusLabel(ev.request.status, ev.request)}`);
@@ -194,7 +232,8 @@ export const useV2 = create<V2State>((set, get) => ({
       const f = await api2.analyze({ demoId: demoId ?? undefined, text: q, lang, media, sampleId });
       const turnId = uid();
       if (f.detailsId) f.detailsPending = true;
-      set((s) => ({ busy: false, turns: [...s.turns, { id: turnId, role: 'vsi', text: f.spokenReply, finding: f }] }));
+      set((s) => ({ busy: false, turns: [...s.turns, { id: turnId, role: 'vsi', text: f.spokenReply, finding: f }],
+        convLanguage: f.language || s.convLanguage, lastWorkerText: text.trim() ? text : s.lastWorkerText }));
       if (f.detailsId) {
         // two-phase answer: verdict is shown/spoken now; supporting detail arrives a few seconds later
         void api2.details(f.detailsId).then(
@@ -224,6 +263,7 @@ export const useV2 = create<V2State>((set, get) => ({
   // current frame runs in parallel and is shown only if the person asked about the scene (no extra wait when they did).
   talk: async ({ text = '', audio, frame }) => {
     const { demoId, lang, turns } = get();
+    if (text.trim()) set({ lastWorkerText: text });
     if (liveOn() && !audio && text.trim()) { // D35: typed text joins the live conversation, answered by voice
       set((s) => ({ turns: [...s.turns.map((t) => (t.live && t.open ? { ...t, open: false } : t)), { id: uid(), role: 'worker', text, mediaLabel: '⌨ to Live' }] }));
       get().liveSay(text, 'user');
@@ -239,7 +279,8 @@ export const useV2 = create<V2State>((set, get) => ({
     try {
       const c = await api2.assist({ demoId: demoId ?? undefined, text, lang, audio: audio ? { mimeType: 'audio/wav', data: audio } : undefined,
         history, lastFinding, hasCamera: !!frame });
-      set((s) => ({ turns: s.turns.map((t) => (t.id === wid ? { ...t, text: c.transcript || text || '🎙 (voice)' } : t)) }));
+      set((s) => ({ turns: s.turns.map((t) => (t.id === wid ? { ...t, text: c.transcript || text || '🎙 (voice)' } : t)),
+        convLanguage: c.language || s.convLanguage, lastWorkerText: c.transcript || text || s.lastWorkerText }));
       if (c.intent === 'check_scene' && deep) {
         set((s) => ({ turns: [...s.turns, { id: uid(), role: 'vsi', text: c.reply, chat: { ...c, citations: [], request: null } }] }));
         if (get().speak) void speakVoice(c.reply);
@@ -254,17 +295,17 @@ export const useV2 = create<V2State>((set, get) => ({
       }
       set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: c.reply, chat: c }] }));
       if (get().speak && !liveOn()) void speakVoice(c.reply);
-      if (c.intent === 'report') void get().makeReport('all');
+      if (c.intent === 'report') void get().makeReport(c.reportType === 'shift' || !c.reportType ? 'all' : 'session', c.reportType ?? 'shift');
     } catch (e) {
       set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: '', error: (e as Error).message }] }));
     }
   },
 
   // V05 report: WCR-style shift report from the live request log + this session's findings (G4)
-  makeReport: async (scope = 'all') => {
+  makeReport: async (scope = 'all', type = 'shift', requestId) => {
     const findings = get().turns.filter((t) => t.finding).map((t) => compactFinding(t.finding) as Record<string, unknown>);
     try {
-      const r = await api2.createReport({ demoId: 'all', findings, requestIds: scope === 'session' ? get().myRequestIds : [] });
+      const r = await api2.createReport({ demoId: 'all', findings, type, requestId, requestIds: scope === 'session' ? get().myRequestIds : [] });
       get().addReport(r);
       return r;
     } catch (e) {
@@ -278,6 +319,27 @@ export const useV2 = create<V2State>((set, get) => ({
     if (get().view !== 'session') set({ reportId: r.reportId });
   },
   openReport: (reportId) => set({ reportId }),
+  // D44: close an approved job with what fixed it → a new verified past fix used from now on
+  closeJob: async (id, fix, minutes) => {
+    try {
+      const r = await api2.closeJob(id, fix, minutes);
+      set((s) => ({ requests: { ...s.requests, [id]: r.request } }));
+      get().notify(`📚 Saved as past fix ${r.drona.cardId}`);
+    } catch (e) {
+      get().notify(`Could not close: ${(e as Error).message}`);
+    }
+  },
+  setApproverRole: (approverRole) => {
+    try { localStorage.setItem('vsi_role', approverRole); } catch { /* ignore */ }
+    set({ approverRole });
+  },
+  enableAlerts: async () => {
+    try {
+      if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+    } catch { /* ignore */ }
+    set({ alerts: true });
+    beep();
+  },
 
   setDraft: (d) => {
     const old = get().draft;
@@ -300,7 +362,7 @@ export const useV2 = create<V2State>((set, get) => ({
     set({ journey: { id: cur.id, beat: Math.max(0, Math.min(j.beats.length - 1, cur.beat + d)) } });
   },
   endJourney: () => set({ journey: null }),
-  runBeat: async () => {
+  runBeat: async (useExample = false) => {
     const cur = get().journey;
     const j = cur && get().journeys.find((x) => x.id === cur.id);
     if (!cur || !j) return;
@@ -310,11 +372,13 @@ export const useV2 = create<V2State>((set, get) => ({
     const lastFinding = [...get().turns].reverse().find((t) => t.finding)?.finding;
     switch (a.type) {
       case 'ask':
-        await get().talk({ text: a.text ?? '' });
+      case 'live': {
+        // never fixed in advance: the worker speaks in ANY language; the written phrase is only an example
+        const ex = a.say ?? a.text ?? '';
+        if (useExample) await get().talk({ text: ex });
+        else if (await get().liveStart()) get().notify('🎙 Live is on — ask in any language');
         break;
-      case 'live':
-        if (await get().liveStart()) get().notify(`🎙 Live is on — say: “${a.say}”`);
-        break;
+      }
       case 'sample': {
         const demo = get().demos.find((d) => d.demoId === j.demoId);
         const s = demo?.samples.find((x) => x.id === a.sampleId);
@@ -322,7 +386,7 @@ export const useV2 = create<V2State>((set, get) => ({
         break;
       }
       case 'guide':
-        await get().startGuide(a.sopId ?? '', a.lang ?? 'English');
+        await get().startGuide(a.sopId ?? '');
         break;
       case 'send':
         if (lastFinding) await get().send(lastFinding);
@@ -344,10 +408,18 @@ export const useV2 = create<V2State>((set, get) => ({
   },
 
   // ---------------- Guided step-by-step SOP (§J2 · D38): verified lines, NO-GO first, in the worker's language, spoken
-  startGuide: async (sopId, lang = 'English') => {
+  startGuide: async (sopId) => {
     set({ busy: true });
     try {
-      const g = await api2.guide(sopId, lang);
+      // the guide speaks the language the worker is using right now; device language only if nothing was said yet
+      let device = '';
+      try {
+        device = new Intl.DisplayNames(['en'], { type: 'language' }).of((navigator.language || 'en').split('-')[0]) ?? '';
+      } catch {
+        /* ignore */
+      }
+      const { convLanguage, lastWorkerText } = get();
+      const g = await api2.guide(sopId, convLanguage || (lastWorkerText ? '' : device), lastWorkerText);
       const id = uid();
       set((s) => ({ busy: false, turns: [...s.turns, { id, role: 'vsi', text: '', guide: { ...g, idx: 0 } }] }));
       get().guideMove(id, 0);
@@ -462,7 +534,7 @@ export const useV2 = create<V2State>((set, get) => ({
     const r = await api2.createRequest({
       demoId,
       assetId: asset?.assetId ?? f.assetId ?? (f.invoice ? String(f.invoice.extracted.invoiceNo ?? 'Invoice') : `AREA: ${f.area ?? 'live check'}`),
-      componentId: f.componentId, title: f.action.title || f.finding, finding: f.finding,
+      componentId: f.componentId, title: f.action.title || f.findingEn || f.finding, finding: f.findingEn || f.finding, // D42: approvers get English
       priority: f.action.priority, partCodes: f.action.partCodes, sopLineIds: f.sopLineIds, actionType: f.action.type,
       evidence: f.invoice
         ? f.invoice.checks.map((c) => `${c.ok ? '✓' : '✗'} ${c.check}: ${c.found} (expected ${c.expected})`).join('; ')
@@ -473,7 +545,7 @@ export const useV2 = create<V2State>((set, get) => ({
   },
 
   decide: async (id, d) => {
-    const r = await api2.decide(id, d, get().requests[id]?.approver ?? 'Approver');
+    const r = await api2.decide(id, d, get().requests[id]?.approver ?? 'Approver', get().approverRole && get().approverRole !== get().requests[id]?.approver ? get().approverRole : '');
     set((s) => ({ requests: { ...s.requests, [id]: r } }));
   },
 
@@ -490,6 +562,7 @@ export const useV2 = create<V2State>((set, get) => ({
   // Gemini Live: stream transcript fragments into the conversation (one open bubble per speaker turn)
   liveText: (role, text) =>
     set((s) => {
+      if (role === 'worker') s = { ...s, lastWorkerText: ((s.turns[s.turns.length - 1]?.live && s.turns[s.turns.length - 1]?.open && s.turns[s.turns.length - 1]?.role === 'worker') ? s.lastWorkerText + text : text) };
       const last = s.turns[s.turns.length - 1];
       if (last && last.live && last.open && last.role === role) {
         return { turns: [...s.turns.slice(0, -1), { ...last, text: last.text + text }] };
@@ -525,6 +598,7 @@ export function statusLabel(s: string, r?: { doneLabel?: string }): string {
   return (
     {
       pending_approval: 'Waiting for approval',
+      closed: 'Closed · fix recorded',
       approved: 'Approved',
       rejected: 'Rejected',
       eptw_issued: 'Approved · e-PTW issued to LOTO crew',

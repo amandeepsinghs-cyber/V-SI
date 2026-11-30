@@ -45,6 +45,8 @@ class Store:
         self.mode = MODE
         self.data: dict[str, dict] = {}
         self.docs: dict[str, dict[str, dict]] = {}
+        self._docs_read: dict[str, float] = {}
+        self.timings: list[dict] = []
         self._db = None
         self._bq = None
         self._watch = None
@@ -122,6 +124,18 @@ class Store:
             except Exception as e:  # noqa: BLE001
                 log.warning("store: firestore %s write failed (%s)", collection, e)
 
+    def all_docs(self, collection: str) -> list[dict]:
+        """Every document of a collection (memory; Firestore re-read at most every 30 s so other instances' writes appear)."""
+        import time as _t
+        if self._db is not None and _t.time() - self._docs_read.get(collection, 0) > 30:
+            try:
+                for doc in self._db.collection(collection).stream():
+                    self.docs.setdefault(collection, {})[doc.id] = doc.to_dict()
+                self._docs_read[collection] = _t.time()
+            except Exception as e:  # noqa: BLE001
+                log.warning("store: firestore %s list failed (%s)", collection, e)
+        return list(self.docs.get(collection, {}).values())
+
     def get_doc(self, collection: str, doc_id: str) -> dict | None:
         d = self.docs.get(collection, {}).get(doc_id)
         if d is None and self._db is not None:  # written by another instance
@@ -138,6 +152,8 @@ class Store:
     # ------------------------------------------------------------------ MIS stream
     def log_timing(self, row: dict) -> None:
         """One row per deep check → vsi_silver.analysis_timings (cloud only, fail-open, off the request path)."""
+        self.timings.append(row)  # recent rows for the in-app MIS view (D48)
+        del self.timings[:-300]
         if self.mode != "firestore":
             return
 

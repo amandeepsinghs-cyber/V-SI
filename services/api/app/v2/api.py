@@ -60,6 +60,11 @@ def kb() -> dict:
             "drona": drona, "demos": demos["demos"], "routes": {r["demo"]: r for r in demos["routes"]}, "_media": media}
 
 
+def drona_all() -> list[dict]:
+    """Saksham DRONA past fixes: the curated register + cards written back from closed V-SI jobs (D44 flywheel)."""
+    return kb()["drona"] + sorted(STORE.all_docs("drona"), key=lambda d: d.get("date", ""), reverse=True)
+
+
 def media() -> list[dict]:
     mf = V2 / "media" / "media_manifest.json"
     if not mf.exists():
@@ -94,6 +99,24 @@ def _clean_title(t: str) -> str:
     """Model-written titles sometimes repeat 'Vedanta SOP <ID>:'. Strip that for display."""
     import re
     return re.sub(r"^(Vedanta\s+)?SOP\s+[A-Z0-9-]+\s*[:\-–]\s*", "", t).strip()
+
+
+def _norm(x: str) -> str:
+    return "".join(ch for ch in (x or "").upper() if ch.isalnum())
+
+
+def match_tag(tag: str | None) -> str | None:
+    """Nameplate / QR / tag text → assetId when it contains an asset's serial number, QR code or asset id."""
+    t = _norm(tag or "")
+    if len(t) < 4:
+        return None
+    best: tuple[int, str] | None = None  # longest matching key wins ("ISO-CV12-MCC" must not resolve to "CV-12")
+    for a in kb()["assets"].values():
+        for key in (a.get("serialNumber"), a.get("qr"), a.get("assetId")):
+            n = _norm(key or "")
+            if len(n) >= 4 and (n in t or (len(t) >= 6 and t in n)) and (best is None or len(n) > best[0]):
+                best = (len(n), a["assetId"])
+    return best[1] if best else None
 
 
 def citable_lines(sop: dict) -> list[dict]:
@@ -135,7 +158,7 @@ def asset_card(asset_id: str) -> dict:
         "diagramUrl": f"/kb2/diagrams/{a['diagram']}",
         "signals": signals(a, _FAULT_STATE.get(asset_id, False)),
         "sop": {"sopId": sop["sopId"], "title": _clean_title(sop["title"]), "reviewStatus": sop.get("reviewStatus", "unreviewed")} if sop else None,
-        "pastFixes": [d for d in k["drona"] if d["assetId"] == asset_id],
+        "pastFixes": [d for d in drona_all() if d["assetId"] == asset_id],
         "parts": [k["parts"][c["partCode"]] for c in a["components"] if c.get("partCode") in k["parts"]],
     }
 
@@ -215,8 +238,11 @@ SYSTEM = (
     "honest: if evidence is insufficient say condition='uncertain' and ask for a better capture. 3) Ground the decision ONLY in the "
     "SOP lines provided (cite their exact lineIds) and the past fixes (DRONA) provided. 4) Recommend the action and offer to send a "
     "request. Never invent SOP clauses, part codes or assets. Safety first: never tell a worker to touch moving parts, remove guards "
-    "or enter unsupported ground. Reply to the worker (spokenReply) in the SAME language they used (Hindi/Hinglish if they wrote "
-    "Hindi in Latin script), max 3 short sentences. REAL-WORLD SCENES: the worker may show anything (an office desk, a spilled drink, a "
+    "or enter unsupported ground. LANGUAGE (D42): write spokenReply, finding, seen, heard, steps and action.question in the SAME "
+    "language and script the worker used (Devanagari Hindi -> Devanagari; Hindi/Hinglish in Latin script -> Hinglish; Odia -> Odia script; "
+    "Punjabi -> Gurmukhi; English -> English). Also give findingEn = the finding in plain English for the approver. Keep ids, SOP lineIds, "
+    "part codes and action.title in English. spokenReply max 3 short sentences. IDENTITY (D47): if a nameplate, serial number, asset tag "
+    "or QR text is readable in the image, copy it exactly into tagRead and use it to identify the machine. REAL-WORLD SCENES: the worker may show anything (an office desk, a spilled drink, a "
     "trailing cable, a walkway). If it is not one of the candidate assets, set assetId=null, describe what/where it is in 'area', and still "
     "judge hazards using the general hazard SOP lines. Point out the specific hazard you actually see (e.g. liquid next to a laptop or socket), "
     "explain why it matters, and give the immediate safe action. If you see no hazard, say so plainly (condition='normal'). "
@@ -229,16 +255,16 @@ SYSTEM = (
 )
 
 SCHEMA = (
-    'Return ONLY JSON: {"assetId": str|null, "area": str, "assetConfidence": number, "identifiedBy": [str], "componentId": str|null, '
-    '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str, "seen": [str], "heard": [str], "confidence": number, '
+    'Return ONLY JSON: {"assetId": str|null, "tagRead": str|null, "area": str, "assetConfidence": number, "identifiedBy": [str], "componentId": str|null, '
+    '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str, "findingEn": str, "seen": [str], "heard": [str], "confidence": number, '
     '"sopLineIds": [str], "dronaId": str|null, "action": {"type": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"|"none", '
     '"title": str, "partCodes": [str], "priority": "P1"|"P2"|"P3", "question": str}, "steps": [str], "spokenReply": str, "language": str}'
 )
 # PR.4b two-phase answer: output length dominates latency (~400 tokens ≈ 8–11 s; ~100 tokens ≈ 3–4 s, measured).
 TWO_PHASE = os.environ.get("VSI_TWO_PHASE", "on").lower() in ("1", "on", "true", "yes")
 VERDICT_SCHEMA = (
-    'Return ONLY JSON (this is the FAST verdict; keep it short): {"assetId": str|null, "area": str (≤ 6 words), "componentId": str|null, '
-    '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str (≤ 22 words), "confidence": number, "sopLineIds": [str] (≤ 3, exact ids), '
+    'Return ONLY JSON (this is the FAST verdict; keep it short): {"assetId": str|null, "tagRead": str|null (nameplate / serial / tag text if readable), "area": str (≤ 6 words), "componentId": str|null, '
+    '"condition": "normal"|"fault"|"unsafe"|"uncertain", "finding": str (≤ 22 words, worker\'s language), "findingEn": str (≤ 22 words, English), "confidence": number, "sopLineIds": [str] (≤ 3, exact ids), '
     '"action": {"type": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"|"none", '
     '"title": str (≤ 10 words), "priority": "P1"|"P2"|"P3"}, "spokenReply": str (≤ 2 short sentences, worker\'s language), "language": str}'
 )
@@ -246,7 +272,8 @@ DETAIL_SCHEMA = (
     'The verdict below is FINAL; do not change it. Add the supporting detail only. Return ONLY JSON: {"identifiedBy": [str] (≤ 3), '
     '"assetConfidence": number, "seen": [str] (≤ 3 items, ≤ 10 words each), "heard": [str] (≤ 3, ≤ 10 words each), '
     '"steps": [str] (≤ 3 safe next steps, ≤ 14 words each, consistent with the verdict and the SOP lines), "dronaId": str|null, '
-    '"partCodes": [str], "question": str (≤ 14 words: the send-request question in the worker\'s language, or "" if action is none)}'
+    '"partCodes": [str], "question": str (≤ 14 words: the send-request question, or "" if action is none)}. '
+    'Write seen, heard, steps and question in the verdict\'s language and script (verdict.language).'
 )
 _DETAIL_POOL = ThreadPoolExecutor(16)
 _DETAILS: dict[str, tuple[float, object]] = {}
@@ -299,7 +326,7 @@ def _context(demo_id: str | None, compact: bool | None = None) -> tuple[str, lis
             ctx["sopLines"].append(f"{ln['lineId']}: {ln['text']}")
             line_ids.append(ln["lineId"])
         ctx["pastFixes"] += [{x: d[x] for x in ("cardId", "assetId", "componentId", "symptom", "rootCause", "verifiedFix")}
-                             for d in k["drona"] if d["assetId"] == aid]
+                             for d in drona_all() if d["assetId"] == aid]
         ctx["parts"] += [({"materialCode": k["parts"][c["partCode"]]["materialCode"], "description": k["parts"][c["partCode"]]["description"]}
                           if compact else k["parts"][c["partCode"]]) for c in a["components"] if c.get("partCode") in k["parts"]]
         # Baseline telemetry only: the shared UI fault flag (set by a previous finding) must never feed back into a new
@@ -548,6 +575,11 @@ def analyze_core(req: AnalyzeIn) -> dict:
             raise HTTPException(503, f"analysis unavailable: {e}") from e
         out, source = cached, "cached-sample"
 
+    # D47: a readable nameplate / serial / QR / asset tag is matched against the asset register (stronger than appearance)
+    tag = match_tag(out.get("tagRead"))
+    if tag:
+        out["assetId"], out["identifiedBy"] = tag, ["nameplate / tag: " + str(out.get("tagRead"))[:60]] + [x for x in (out.get("identifiedBy") or []) if "nameplate" not in x][:2]
+        out["assetConfidence"] = max(out.get("assetConfidence") or 0, 0.97)
     # Validate & enrich: only real assets, components, verified SOP lines, known parts.
     asset = k["assets"].get(out.get("assetId") or "")
     comp_ids = {c["id"] for c in asset["components"]} if asset else set()
@@ -559,7 +591,7 @@ def analyze_core(req: AnalyzeIn) -> dict:
     lines_by_id = {ln["lineId"]: (sid, ln) for sid, s in k["sops"].items() for ln in s["lines"]}
     out["citations"] = [{"sopId": lines_by_id[x][0], "lineId": x, "n": lines_by_id[x][1]["n"], "text": lines_by_id[x][1]["text"]}
                         for x in out["sopLineIds"]]
-    out["drona"] = next((d for d in k["drona"] if d["cardId"] == out.get("dronaId")), None)
+    out["drona"] = next((d for d in drona_all() if d["cardId"] == out.get("dronaId")), None)
     out["parts"] = [k["parts"][p] for p in action["partCodes"]]
     if asset:
         component = next((c for c in asset["components"] if c["id"] == out["componentId"]), None)
@@ -570,6 +602,7 @@ def analyze_core(req: AnalyzeIn) -> dict:
     out["input"] = "ai-sample" if req.sampleId else ("live-capture" if req.media else "text")
     if TWO_PHASE and source == "live":
         verdict = {x: out.get(x) for x in ("assetId", "componentId", "condition", "finding", "sopLineIds", "action", "spokenReply", "language")}
+        out.setdefault("findingEn", out.get("finding"))
         detail_parts = media_parts + [{"text": prompt_core + f"Verdict: {json.dumps(verdict, ensure_ascii=False)}\n\n" + DETAIL_SCHEMA}]
         did = uuid.uuid4().hex[:12]
         _DETAILS[did] = (time.time(), _DETAIL_POOL.submit(genai.generate_json, detail_parts, SYSTEM, model))
@@ -620,7 +653,7 @@ async def analyze_details(did: str) -> dict:
         raise HTTPException(503, f"details unavailable: {e}") from e
     k = kb()
     codes = [p for p in d.get("partCodes", []) if p in k["parts"]]
-    drona = next((x for x in k["drona"] if x["cardId"] == d.get("dronaId")), None)
+    drona = next((x for x in drona_all() if x["cardId"] == d.get("dronaId")), None)
     return {"seen": (d.get("seen") or [])[:3], "heard": (d.get("heard") or [])[:3], "steps": (d.get("steps") or [])[:3],
             "identifiedBy": (d.get("identifiedBy") or [])[:3], "assetConfidence": d.get("assetConfidence"),
             "dronaId": drona["cardId"] if drona else None, "drona": drona, "partCodes": codes, "parts": [k["parts"][p] for p in codes],
@@ -651,6 +684,7 @@ class DecisionIn(BaseModel):
     decision: str = Field(pattern="^(approve|reject)$")
     by: str = "Supervisor"
     note: str = ""
+    role: str = ""  # D45: the approver role the decision is made as ("" = demo console, any role)
 
 
 def _now() -> str:
@@ -707,6 +741,10 @@ async def decide(rid: str, d: DecisionIn) -> dict:
     rec = STORE.get(rid)
     if not rec:
         raise HTTPException(404, "unknown request")
+    if d.role and d.role != rec.get("approver"):
+        raise HTTPException(403, f"this request is for {rec.get('approver')}, not {d.role}")
+    if rec.get("status") != "pending_approval":
+        raise HTTPException(409, f"already {rec.get('status')}")
     rec["status"] = "approved" if d.decision == "approve" else "rejected"
     rec["timeline"].append({"at": _now(), "status": rec["status"], "by": d.by, "note": d.note})
     _save(rec)
@@ -719,6 +757,53 @@ async def decide(rid: str, d: DecisionIn) -> dict:
             _save(rec)
         asyncio.create_task(follow_up())
     return rec
+
+
+class CloseIn(BaseModel):
+    fix: str = Field(min_length=5, max_length=600)
+    minutes: int | None = None
+    by: str = ""
+
+
+@router.post("/requests/{rid}/close")
+async def close_job(rid: str, c: CloseIn) -> dict:
+    """D44: close an approved job with what actually fixed it → a new Saksham DRONA card, verified by the approver, that every
+    later answer (chat, Live, deep check) can use. Only approved jobs can be closed."""
+    _ensure_store()
+    rec = STORE.get(rid)
+    if not rec:
+        raise HTTPException(404, "unknown request")
+    if rec.get("status") not in ("approved", "next_step"):
+        raise HTTPException(409, "only an approved job can be closed")
+    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    card = {"cardId": f"DRONA-VSI-{rid.split('-')[-1]}", "assetId": rec.get("assetId") if rec.get("assetId") in kb()["assets"] else None,
+            "componentId": rec.get("componentId"), "symptom": rec.get("finding") or rec.get("title"), "rootCause": rec.get("title"),
+            "verifiedFix": c.fix.strip() + (f" ({c.minutes} min)" if c.minutes else ""), "outcome": "Closed via V-SI; verified by approver",
+            "date": today, "evidence": f"{rid} · {rec.get('evidence') or ''}"[:300], "verifiedBy": rec.get("approver"),
+            "source": "vsi-closed-job", "demo": rec.get("demoId")}
+    STORE.put_doc("drona", card["cardId"], card)
+    rec["status"] = "closed"
+    rec["closure"] = {"fix": c.fix.strip(), "minutes": c.minutes, "by": c.by or rec.get("requestedBy"), "dronaId": card["cardId"], "at": _now()}
+    rec["timeline"].append({"at": _now(), "status": "closed", "by": c.by or rec.get("requestedBy"), "note": c.fix.strip()[:120]})
+    _save(rec)
+    return {"request": rec, "drona": card}
+
+
+@router.get("/drona")
+def drona_library(q: str = "", assetId: str = "") -> dict:
+    """Searchable past-fix library: Vector Search over the register + keyword match over written-back cards."""
+    cards = drona_all()
+    if assetId:
+        cards = [d for d in cards if d.get("assetId") == assetId]
+    if q.strip():
+        ranked: list[str] = []
+        ret = retrieval.retrieve(q, None, k=8) or {}
+        ranked += [h["chunkId"] for h in ret.get("hits", []) if h.get("docType") == "drona"]
+        words = [w for w in q.lower().split() if len(w) > 2]
+        ranked += [d["cardId"] for d in cards if any(w in json.dumps(d, ensure_ascii=False).lower() for w in words)]
+        order = {cid: i for i, cid in reversed(list(enumerate(ranked)))}
+        cards = sorted([d for d in cards if d["cardId"] in order], key=lambda d: order[d["cardId"]])
+    return {"cards": cards, "total": len(drona_all())}
 
 
 @router.get("/requests/stream")

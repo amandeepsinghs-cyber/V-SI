@@ -22,6 +22,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.v2 import api as v2
 from app.v2 import genai as g
+from app.v2 import retrieval
 
 log = logging.getLogger("vsi.live")
 router = APIRouter(prefix="/api/v2/live", tags=["live"])
@@ -53,6 +54,12 @@ def system_instruction(demo_id: str | None) -> str:
             lines += [f"{sid} line {ln['n']}: {ln['text']}" for ln in v2.citable_lines(s)]
     asset = k["assets"].get(demo.get("assetId")) if demo and demo.get("assetId") else None
     approver = (k["routes"].get(demo_id or "OPEN") or {}).get("approverRole") or "the area supervisor"
+    fixes = [d for d in v2.drona_all() if asset and d["assetId"] == asset["assetId"]]
+    parts = [k["parts"][c["partCode"]] for c in (asset or {}).get("components", []) if c.get("partCode") in k["parts"]]
+    memory_txt = ("\n\nPast fixes on this machine (Saksham DRONA; cite the id):\n" + "\n".join(
+        f"{d['cardId']} ({d['date']}): seen: {d['symptom']} | fixed by: {d['verifiedFix']}" for d in fixes) if fixes else "") + (
+        "\n\nParts for this machine (SAP material code · description · bin · on hand):\n" + "\n".join(
+            f"{p_['materialCode']} · {p_['description']} · {p_['binLocation']} · {p_['onHand']}" for p_ in parts) if parts else "")
     asset_txt = (f"Machine in front of the worker: {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
                  f"Components: {', '.join(c['name'] for c in asset['components'])}.") if asset else "The worker may point the camera at anything on site."
     return (
@@ -66,8 +73,11 @@ def system_instruction(demo_id: str | None) -> str:
         "in one sentence what you will send (title, priority) and to whom, and ask 'Bhej doon?' / 'Shall I send it?'. Call create_request ONLY after "
         "they clearly confirm (haan / yes / bhej do). After it returns, tell them the request id and that it is waiting with the approver. "
         "When asked to check / inspect / confirm what the camera shows: FIRST say a 3–5 word holding line in their language (e.g. 'Ek second, check kar raha hoon'), THEN call check_scene, then speak its verdict briefly with the SOP line. "
+        "KNOWLEDGE: for anything not covered by the lines below — other machines or procedures, what was done before, part numbers, rules — "
+        "call search_knowledge first and answer ONLY from what it returns (cite SOP line numbers or past-fix ids it gives you); if it returns nothing "
+        "relevant, say you do not have that in the Vedanta knowledge base. "
         "If asked about status, call get_request_status. If asked for a report (shift report, report bana do, email the report), call make_report.  When you receive a message starting with [system update], announce it to the worker "
-        f"in one short sentence in their language. {asset_txt}\n\nSafety-verified SOP lines:\n" + "\n".join(lines[:140])
+        f"in one short sentence in their language. {asset_txt}{memory_txt}\n\nSafety-verified SOP lines:\n" + "\n".join(lines[:140])
     )
 
 
@@ -94,8 +104,8 @@ def _tools():
             description="Raise a request to the approver (maintenance, stop-work, hazard report, ground support, sick wagon). "
                         "Call ONLY after the worker has explicitly confirmed sending it.",
             parameters=types.Schema(type="OBJECT", properties={
-                "title": types.Schema(type="STRING", description="Short title, e.g. 'Stop work: missing personal lock on ISO-CV12-MCC'"),
-                "finding": types.Schema(type="STRING", description="What was seen/heard and why it matters"),
+                "title": types.Schema(type="STRING", description="Short title in English, e.g. 'Stop work: missing personal lock on ISO-CV12-MCC'"),
+                "finding": types.Schema(type="STRING", description="In English (for the approver): what was seen/heard and why it matters"),
                 "priority": types.Schema(type="STRING", enum=["P1", "P2", "P3"]),
                 "action_type": types.Schema(type="STRING", enum=["maintenance_request", "stop_work", "hazard_report", "ground_support_request",
                                                                   "sick_wagon_request"]),
@@ -109,11 +119,20 @@ def _tools():
             parameters=types.Schema(type="OBJECT", properties={
                 "question": types.Schema(type="STRING", description="The worker's question in their words")})),
         types.FunctionDeclaration(
+            name="search_knowledge",
+            description="Search Vedanta's verified knowledge base (safety-verified SOP lines, past fixes / Saksham DRONA cards, symptom rules, "
+                        "parts) for the worker's question. Use for anything not already in your instructions.",
+            parameters=types.Schema(type="OBJECT", properties={
+                "query": types.Schema(type="STRING", description="What to look up, in English keywords (machine, component, symptom, task)")},
+                required=["query"])),
+        types.FunctionDeclaration(
             name="make_report",
             description="Create the shift / field report (WCR-style: requests, approvals, SOP citations, per-vertical roll-up, summary) "
                         "and show it in the app with an Email button. Use when the worker or supervisor asks for a report or to email one.",
             parameters=types.Schema(type="OBJECT", properties={
-                "scope": types.Schema(type="STRING", enum=["mine", "all"], description="'mine' = this worker's requests, 'all' = whole shift")})),
+                "scope": types.Schema(type="STRING", enum=["mine", "all"], description="'mine' = this worker's requests, 'all' = whole shift"),
+                "type": types.Schema(type="STRING", enum=["shift", "wcr", "incident"],
+                                     description="shift report (default), wcr = work completion report for a finished/approved job, incident = hazard/incident report")})),
         types.FunctionDeclaration(
             name="get_request_status",
             description="Current status of the requests this worker raised in this session (latest first).",
@@ -132,6 +151,32 @@ def _sop_line_ids(demo_id: str, numbers: list) -> list[str]:
         if ids:
             return ids[:3]
     return []
+
+
+def search_knowledge(query: str, demo_id: str | None) -> dict:
+    """D41: Vector Search over verified SOP chunks / DRONA / rules, mapped back to the verified records (never raw model text)."""
+    k = v2.kb()
+    ret = retrieval.retrieve(query, None, k=8) or {}  # whole knowledge base: the worker may ask about any machine or area
+    by_line = {ln["lineId"]: (sid, ln) for sid, s_ in k["sops"].items() if s_.get("reviewStatus") == "verified" for ln in s_["lines"]}
+    sop_lines, fixes, rules = [], [], []
+    for h in ret.get("hits", []):
+        if h.get("docType") == "sop":
+            sop_lines += [f"{by_line[x][0]} line {by_line[x][1]['n']}: {by_line[x][1]['text']}" for x in h.get("lineIds", []) if x in by_line]
+        elif h.get("docType") == "drona":
+            d = next((d for d in v2.drona_all() if d["cardId"] == h.get("chunkId")), None)
+            if d:
+                fixes.append({"id": d["cardId"], "date": d["date"], "asset": d["assetId"], "seen": d["symptom"], "fixedBy": d["verifiedFix"], "outcome": d.get("outcome")})
+        elif h.get("docType") == "rule":
+            rules.append(f"{h.get('chunkId')}: {(h.get('text') or '')[:300]}")
+    words = [w for w in query.lower().split() if len(w) > 3]  # written-back cards are not in Vector Search yet: keyword match
+    for d in v2.STORE.all_docs("drona"):
+        if any(w in json.dumps(d, ensure_ascii=False).lower() for w in words) and all(f["id"] != d["cardId"] for f in fixes):
+            fixes.append({"id": d["cardId"], "date": d["date"], "asset": d["assetId"], "seen": d["symptom"], "fixedBy": d["verifiedFix"], "outcome": d.get("outcome")})
+    parts = [{"code": p_["materialCode"], "description": p_["description"], "bin": p_["binLocation"], "onHand": p_["onHand"]}
+             for p_ in k["parts"].values() if any(w in p_["description"].lower() for w in query.lower().split() if len(w) > 3)][:5]
+    if not (sop_lines or fixes or rules or parts):
+        return {"result": "nothing relevant found in the Vedanta knowledge base", "error": ret.get("error")}
+    return {"sopLines": sop_lines[:8], "pastFixes": fixes[:3], "rules": rules[:3], "parts": parts}
 
 
 def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str, frame: bytes | None = None) -> dict:
@@ -154,10 +199,16 @@ def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str
         rec = v2.new_request(r)
         mine.append(rec["requestId"])
         return {"requestId": rec["requestId"], "status": rec["status"], "approver": rec["approver"], "next": rec.get("next")}
+    if name == "search_knowledge":
+        return search_knowledge(str(args.get("query") or heard[-200:]), demo_id)
     if name == "make_report":
         from app.v2 import reports
 
-        rep = reports.build_report(reports.ReportIn(demoId=None, requestIds=list(mine) if args.get("scope") == "mine" and mine else []))
+        try:
+            rep = reports.build_report(reports.ReportIn(demoId=None, requestIds=list(mine) if (args.get("scope") == "mine" or args.get("type") in ("wcr", "incident")) and mine else [],
+                                                        type=args.get("type") or "shift"))
+        except ValueError as e:
+            return {"error": str(e)}
         return {"_report": rep, "reportId": rep["reportId"], "summary": rep["summary"], "recipient": rep["recipient"],
                 "say": "Tell the worker the report id and that it is on screen with an Email button."}
     if name == "get_request_status":

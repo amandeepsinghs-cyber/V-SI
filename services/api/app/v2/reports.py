@@ -37,6 +37,8 @@ class ReportIn(BaseModel):
     findings: list[dict] = []        # compact findings from this session (client)
     requestedBy: str = ""
     requestIds: list[str] = []       # optional: only these requests (e.g. this worker's)
+    type: str = "shift"              # D46: shift | wcr (work-completion report for one approved job) | incident
+    requestId: str | None = None     # wcr / incident: the job (default: latest matching request)
 
 
 def _shift(now: dt.datetime) -> str:
@@ -51,7 +53,74 @@ def _parse(ts: str | None) -> dt.datetime | None:
         return None
 
 
+def build_job_report(req: ReportIn) -> dict:
+    """WCR (as in Urvi/Drishti) or incident report for ONE job, from the request record + verified knowledge."""
+    k = v2.kb()
+    recs = v2.STORE.all()
+    rec = v2.STORE.get(req.requestId) if req.requestId else None
+    if not rec:
+        pool = [r for r in recs if (req.type == "wcr" and r.get("status") in ("approved", "next_step", "closed")) or
+                (req.type == "incident" and r.get("actionType") in ("hazard_report", "stop_work", "ground_support_request", "sick_wagon_request"))]
+        pool = [r for r in pool if not req.requestIds or r["requestId"] in set(req.requestIds)] or pool
+        rec = pool[0] if pool else None
+    if not rec:
+        raise ValueError("no approved job to report on yet" if req.type == "wcr" else "no incident / hazard request yet")
+    lines_by_id = {ln["lineId"]: (sid, ln) for sid, s_ in k["sops"].items() if s_.get("reviewStatus") == "verified" for ln in s_["lines"]}
+    cites = [{"sopId": lines_by_id[x][0], "lineId": x, "n": lines_by_id[x][1]["n"], "text": lines_by_id[x][1]["text"]}
+             for x in (rec.get("sopLineIds") or []) if x in lines_by_id]
+    asset = k["assets"].get(rec.get("assetId") or "")
+    parts = [k["parts"][p_] for p_ in rec.get("partCodes") or [] if p_ in k["parts"]]
+    drona = next((d for d in v2.drona_all() if d["cardId"] == (rec.get("closure") or {}).get("dronaId")), None) or next(
+        (d for d in v2.drona_all() if asset and d["assetId"] == asset["assetId"] and d.get("componentId") == rec.get("componentId")), None)
+    tl = rec.get("timeline") or []
+    dec = next((t for t in tl if t.get("status") in ("approved", "rejected")), None)
+    facts = {"type": req.type, "request": {x: rec.get(x) for x in ("requestId", "title", "finding", "priority", "status", "approver", "requestedBy",
+                                                                     "createdAt", "evidence", "closure", "actionType")},
+             "machine": {x: asset.get(x) for x in ("assetId", "name", "serialNumber", "zone")} if asset else rec.get("assetId"),
+             "sopLines": [f"{c['sopId']} line {c['n']}: {c['text']}" for c in cites], "parts": [p_["materialCode"] + " " + p_["description"] for p_ in parts],
+             "pastFix": {x: drona.get(x) for x in ("cardId", "verifiedFix")} if drona else None, "timeline": tl}
+    kind = "Work Completion Report (WCR)" if req.type == "wcr" else "Incident / Hazard Report"
+    summary, model = None, None
+    try:
+        out = genai.generate_json([{"text": "Facts (the ONLY source):\n" + json.dumps(facts, ensure_ascii=False, default=str) + "\n\nReturn ONLY JSON: "
+                                   + ('{"summary": str (3 short sentences: what was found, what was done and approved, current status)}' if req.type == "wcr" else
+                                      '{"summary": str (3 short sentences: what happened, immediate safety action, who was informed)}')}],
+                                  "You write concise, factual Vedanta field reports. Never invent facts, numbers, names or times.")
+        summary, model = out.get("summary"), genai.ANALYZE_MODEL
+    except Exception:  # noqa: BLE001
+        pass
+    if not summary:
+        summary = f"{rec['requestId']}: {rec.get('title')}. Status: {STATUS.get(rec.get('status'), rec.get('status'))}." + (
+            f" Fixed by: {(rec.get('closure') or {}).get('fix')}." if rec.get("closure") else "")
+        model = "rules"
+    now = dt.datetime.now(dt.timezone.utc)
+    rid = f"{'WCR' if req.type == 'wcr' else 'INC'}-{uuid.uuid4().hex[:6].upper()}"
+    d = next((x for x in k["demos"] if x["demoId"] == rec.get("demoId")), {})
+    row = {"requestId": rec["requestId"], "vertical": d.get("vertical", rec.get("demoId")), "demoId": rec.get("demoId"), "title": rec.get("title"),
+           "finding": rec.get("finding"), "priority": rec.get("priority"), "status": rec.get("status"),
+           "statusLabel": STATUS.get(rec.get("status"), rec.get("status")) if rec.get("status") != "next_step" else f"Approved · {rec.get('doneLabel')}",
+           "approver": rec.get("approver"), "requestedBy": rec.get("requestedBy"), "assetId": rec.get("assetId"), "createdAt": rec.get("createdAt"),
+           "decidedAt": dec.get("at") if dec else None, "decidedBy": dec.get("by") if dec else None, "minutesToDecision": None,
+           "evidence": rec.get("evidence"), "citations": cites}
+    rep_ = {"reportId": rid, "title": f"V-SI {kind}", "kind": kind, "type": req.type, "site": SITE, "shift": _shift(now),
+            "date": now.astimezone(IST).strftime("%d %b %Y"), "createdAt": now.isoformat(timespec="seconds"), "scope": d.get("vertical") or "Job",
+            "preparedBy": "V-SI · Vedanta Intelligence AI Agent", "requestedBy": req.requestedBy or rec.get("requestedBy") or "Worker", "summary": summary,
+            "summaryModel": model, "kpis": {"requests": 1, "approved": int(rec.get("status") in ("approved", "next_step", "closed")),
+                                           "pending": int(rec.get("status") == "pending_approval"), "rejected": int(rec.get("status") == "rejected"),
+                                           "p1": int(rec.get("priority") == "P1"), "avgMinutesToDecision": None, "findings": 0, "unsafeOrFault": 0},
+            "byVertical": [], "requests": [row], "findings": req.findings[:5], "job": {"machine": facts["machine"], "parts": parts, "pastFix": drona,
+                                                                                       "closure": rec.get("closure"), "timeline": tl},
+            "recipient": RECIPIENT, "link": f"/?report={rid}",
+            "email": {"mode": "compose", "to": RECIPIENT, "subject": f"V-SI {kind} {rid} · {rec['requestId']} · {rec.get('title')}"[:180],
+                      "note": "Opens a prefilled email. Automatic sending needs Gmail API delegation from an org admin."},
+            "dataNote": "Demo data (synthetic Vedanta-style records). SOP lines shown are safety-verified."}
+    v2.STORE.put_doc("reports", rid, json.loads(json.dumps(rep_, default=str)))
+    return rep_
+
+
 def build_report(req: ReportIn) -> dict:
+    if req.type in ("wcr", "incident"):
+        return build_job_report(req)
     k = v2.kb()
     demos = {d["demoId"]: d for d in k["demos"]}
     lines_by_id = {ln["lineId"]: (sid, ln) for sid, s in k["sops"].items() if s.get("reviewStatus") == "verified" for ln in s["lines"]}
@@ -109,7 +178,7 @@ def build_report(req: ReportIn) -> dict:
                    f"{kpis['rejected']} rejected. Still open: {open_ids}. {kpis['unsafeOrFault']} unsafe or fault findings recorded in this session.")
         model = "rules"
     rid = f"RPT-{uuid.uuid4().hex[:6].upper()}"
-    rep = {"reportId": rid, "title": "V-SI Shift Field Report", "kind": "WCR-style shift report", "site": SITE, "shift": _shift(now),
+    rep = {"reportId": rid, "title": "V-SI Shift Field Report", "kind": "Shift report", "type": "shift", "site": SITE, "shift": _shift(now),
            "date": now.astimezone(IST).strftime("%d %b %Y"), "createdAt": now.isoformat(timespec="seconds"), "scope": scope,
            "preparedBy": "V-SI · Vedanta Intelligence AI Agent", "requestedBy": req.requestedBy or "Supervisor", "summary": summary,
            "summaryModel": model, "kpis": kpis, "byVertical": list(by_vert.values()), "requests": rows, "findings": req.findings[:30],
@@ -121,10 +190,48 @@ def build_report(req: ReportIn) -> dict:
     return rep
 
 
+@router.get("/mis")
+async def mis() -> dict:
+    """D48 MIS: per-vertical KPIs from the live request log + recent deep-check latency (this instance)."""
+    v2._ensure_store()
+    k = v2.kb()
+    demos = {d["demoId"]: d for d in k["demos"]}
+    now = dt.datetime.now(dt.timezone.utc)
+    rows: dict[str, dict] = {}
+    for r in v2.STORE.all():
+        vert = demos.get(r.get("demoId"), {}).get("vertical", r.get("demoId") or "Other")
+        v = rows.setdefault(vert, {"vertical": vert, "total": 0, "pending": 0, "approved": 0, "rejected": 0, "closed": 0, "p1Open": 0,
+                                   "decisionMins": [], "oldestPendingMin": 0})
+        v["total"] += 1
+        st = r.get("status")
+        key = "pending" if st == "pending_approval" else "rejected" if st == "rejected" else "closed" if st == "closed" else "approved"
+        v[key] += 1
+        if st == "pending_approval":
+            v["p1Open"] += int(r.get("priority") == "P1")
+            c = _parse(r.get("createdAt"))
+            if c:
+                v["oldestPendingMin"] = max(v["oldestPendingMin"], round((now - c).total_seconds() / 60))
+        dec = next((t for t in r.get("timeline") or [] if t.get("status") in ("approved", "rejected")), None)
+        if dec and _parse(dec.get("at")) and _parse(r.get("createdAt")):
+            v["decisionMins"].append((_parse(dec["at"]) - _parse(r["createdAt"])).total_seconds() / 60)
+    out = []
+    for v in rows.values():
+        m = sorted(v.pop("decisionMins"))
+        v["medianDecisionMin"] = round(m[len(m) // 2], 1) if m else None
+        out.append(v)
+    lat = sorted(t["latency_ms"] for t in v2.STORE.timings if t.get("latency_ms"))
+    q = lambda f: round(lat[min(len(lat) - 1, int(f * len(lat)))] / 1000, 1) if lat else None  # noqa: E731
+    return {"verticals": sorted(out, key=lambda x: -x["total"]), "latency": {"n": len(lat), "p50s": q(0.5), "p90s": q(0.9)},
+            "pastFixes": len(v2.drona_all()), "writtenBack": len(v2.STORE.all_docs("drona")), "at": now.isoformat(timespec="seconds")}
+
+
 @router.post("/reports")
 async def create_report(req: ReportIn) -> dict:
     v2._ensure_store()
-    return await asyncio.to_thread(build_report, req)
+    try:
+        return await asyncio.to_thread(build_report, req)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
 
 
 @router.get("/reports/{rid}")

@@ -33,6 +33,11 @@ const ODIA = /[\u0B00-\u0B7F]/;
   const shot = (n) => p.screenshot({ path: `${OUT}/${n}.png` });
   const beatTitle = () => p.textContent('.pj-bar .pj-beat');
   const doBeat = async () => p.click('.pj-bar .pj-do');
+  // question beats: the worker may speak in ANY language; CI uses the written example (not a fixed language)
+  const doExample = async () => {
+    if (!(await p.$('.pj-bar .pj-detail'))) await p.click('.pj-bar .pj-title');
+    await p.click('.pj-bar .pj-example');
+  };
   const next = async () => p.click('.pj-bar .pj-next');
   const count = (sel) => p.$$eval(sel, (els) => els.length);
   const waitMore = (sel, n, timeout = 90000) => p.waitForFunction(([s, k]) => document.querySelectorAll(s).length > k, [sel, n], { timeout });
@@ -56,9 +61,9 @@ const ODIA = /[\u0B00-\u0B7F]/;
     await shot('j02_journey_start');
   });
 
-  await step('Beat 1 · shift briefing (ask, Hinglish) → SOP-grounded answer', async () => {
+  await step('Beat 1 · shift briefing → answer in the language used, SOP-grounded', async () => {
     const n = await count('.chat-bub:not(.welcome)');
-    await doBeat();
+    await doExample();
     await waitMore('.chat-bub:not(.welcome)', n, 45000);
     await next();
   });
@@ -81,19 +86,24 @@ const ODIA = /[\u0B00-\u0B7F]/;
 
   await step('Beat 4 · “has this happened before?” → past fix DRONA-RAM-CV-2026-031 cited', async () => {
     const n = await count('.chat-bub:not(.welcome)');
-    await doBeat();
+    await doExample();
     await waitMore('.chat-bub:not(.welcome)', n, 45000);
     const t = await lastText('.chat-bub:not(.welcome)');
     if (!/DRONA-RAM-CV-2026-031/.test(t)) throw new Error(`no past fix cited: ${t.slice(0, 160)}`);
     await next();
   });
 
-  await step('Beat 5 · guided SOP in Hindi: NO-GO first, Done ×3 advances, cites line', async () => {
+  await step('Beat 5 · guided SOP follows the conversation language (not fixed): NO-GO first, Done ×3 advances', async () => {
+    const convLang = await p.evaluate(() => {
+      const m = [...document.querySelectorAll('.chat-bub:not(.welcome) .bub-media')].map((e) => e.textContent || '').reverse().find((t) => /V-SI · /.test(t));
+      return m ? (m.split('V-SI · ')[1] || '').split('✓')[0].split('Advisory')[0].trim() : 'English';
+    });
     await doBeat();
     await p.waitForSelector('.guide-card .guide-text', { timeout: 60000 });
     const first = await p.textContent('.guide-card .guide-lbl');
     if (!/Safety rule 1/.test(first)) throw new Error(`first step not a safety rule: ${first}`);
-    if (!DEVA.test(await p.textContent('.guide-card .guide-text'))) throw new Error('step not in Hindi');
+    const head = await p.textContent('.guide-card .bub-media');
+    if (!head.toLowerCase().includes(convLang.toLowerCase())) throw new Error(`guide language "${head}" ≠ conversation language "${convLang}"`);
     for (let i = 0; i < 3; i++) await p.click('.guide-card .send-btn');
     const lbl = await p.textContent('.guide-card .guide-lbl');
     if (!/4 of/.test(lbl)) throw new Error(`did not advance: ${lbl}`);
@@ -128,7 +138,7 @@ const ODIA = /[\u0B00-\u0B7F]/;
       await p.click(`.pj-card >> nth=${idx} >> .pj-start`);
       await p.waitForSelector('.pj-bar', { timeout: 10000 });
       const n = await count('.chat-bub:not(.welcome)');
-      await doBeat();
+      await doExample();
       await waitMore('.chat-bub:not(.welcome)', n, 45000);
       const t = await lastText('.chat-bub:not(.welcome) .chat-text');
       if (re && !re.test(t)) throw new Error(`reply not in persona script: ${t.slice(0, 120)}`);

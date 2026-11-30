@@ -36,12 +36,12 @@ export function JourneyBar() {
       {open && (
         <div className="pj-detail">
           <div className="pj-story">{b.story}</div>
-          {(b.action.say || b.action.text) && <div className="pj-say">🗣 “{b.action.say ?? b.action.text}”</div>}
+          {(b.action.say || b.action.text) && <div className="pj-say">🗣 Speak or type in any language — for example: “{b.action.say ?? b.action.text}”</div>}
           <div className="pj-expect">Expect: {b.expect}</div>
           <div className="pj-ctl">
             <button type="button" className="ghost-btn" onClick={() => stepJourney(-1)} disabled={journey.beat === 0}>‹ Back</button>
-            {b.action.type === 'live' && b.action.say && (
-              <button type="button" className="ghost-btn" onClick={() => void useV2.getState().talk({ text: b.action.say! })}>⌨ Type it for me</button>
+            {(b.action.type === 'live' || b.action.type === 'ask') && (b.action.say || b.action.text) && (
+              <button type="button" className="ghost-btn pj-example" onClick={() => void runBeat(true)}>⌨ Use the example</button>
             )}
             <button type="button" className="ghost-btn" onClick={endJourney}>End journey</button>
           </div>
@@ -93,6 +93,7 @@ export function PersonasView({ mobile }: { mobile: boolean }) {
         <div className="demo-vert">Persona map · day-in-the-life</div>
         <h2>Five frontline heroes, one day each</h2>
         {!mobile && <a className="ghost-btn" href="/persona-map/" target="_blank" rel="noreferrer">Full persona map ↗</a>}
+        <button type="button" className="ghost-btn" onClick={() => useV2.getState().go('library')}>📚 Past fixes</button>
       </div>
       {!cur && (
         <div className="pj-grid">
@@ -103,7 +104,7 @@ export function PersonasView({ mobile }: { mobile: boolean }) {
                 <div className="pj-card-txt">
                   <div className="pj-name">{j.persona}</div>
                   <div className="pj-site">{j.site}</div>
-                  <div className="pj-tags"><span>🗣 {j.languages.join(' · ')}</span><span>⏱ ~{j.minutes} min</span>{!mobile && <span>→ {j.approver}</span>}</div>
+                  <div className="pj-tags"><span>🗣 any language</span><span>⏱ ~{j.minutes} min</span>{!mobile && <span>→ {j.approver}</span>}</div>
                 </div>
               </button>
               <button type="button" className="send-btn pj-start" onClick={() => void startJourney(j.id)}>▶ Start day</button>

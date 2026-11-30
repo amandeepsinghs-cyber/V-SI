@@ -3,6 +3,7 @@ import { DeviceFrame } from '../shell/DeviceFrame';
 import { isPhoneViewport, resolveView, useUi } from '../state/ui';
 import { Approvals, DocViewer, Home, ReportView, Session } from './Screens';
 import { PersonasView } from './Journey';
+import { LibraryView } from './Ops';
 import { useV2 } from './store2';
 import './v2.css';
 
@@ -25,6 +26,7 @@ function TopBar({ mobile }: { mobile: boolean }) {
             <button type="button" className={view === 'home' ? 'on' : ''} onClick={() => go('home')}>Home</button>
             <button type="button" className={view === 'personas' ? 'on' : ''} onClick={() => go('personas')}>Personas</button>
             <button type="button" className={view === 'session' ? 'on' : ''} onClick={() => go('session')}>Session</button>
+            <button type="button" className={view === 'library' ? 'on' : ''} onClick={() => go('library')}>Past fixes</button>
             <button type="button" className={view === 'approvals' ? 'on' : ''} onClick={() => go('approvals')}>
               Approvals{pending > 0 && <span className="nav-badge">{pending}</span>}
             </button>
@@ -55,6 +57,7 @@ function Body({ mobile }: { mobile: boolean }) {
         {view === 'session' && <Session mobile={mobile} />}
         {view === 'approvals' && <Approvals mobile={mobile} />}
         {view === 'personas' && <PersonasView mobile={mobile} />}
+        {view === 'library' && <LibraryView mobile={mobile} />}
       </main>
       {mobile && (
         <nav className="v2-tabs">

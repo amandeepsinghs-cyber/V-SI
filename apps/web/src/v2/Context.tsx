@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AssetCard, Finding, ReqRecord } from './api2';
 import { statusLabel, useV2 } from './store2';
+import { CloseJob, DiagramModal } from './Ops';
 
 /** Machine diagram with the suspected component highlighted (inline SVG, hotspot by element id). */
 export function Diagram({ url, hotspot, fault }: { url: string; hotspot?: string | null; fault: boolean }) {
@@ -34,6 +35,7 @@ function SignalRow({ s }: { s: AssetCard['signals'][number] }) {
 export function ContextPanel({ finding, compact = false }: { finding?: Finding; compact?: boolean }) {
   const { asset, openDoc, requests, myRequestIds, demoId } = useV2();
   const [tab, setTab] = useState<'machine' | 'diagram' | 'sop' | 'history'>('machine');
+  const [diagOpen, setDiagOpen] = useState(false);
   if (!asset && demoId === 'D5') return <InvoicePanel finding={finding} compact={compact} />;
   if (!asset) {
     const myOpen = myRequestIds.map((id) => requests[id]).filter(Boolean) as ReqRecord[];
@@ -108,8 +110,10 @@ export function ContextPanel({ finding, compact = false }: { finding?: Finding; 
 
   const diagram = (
     <section className="ctx-card">
-      <div className="ctx-sub">Diagram{finding?.componentId ? ` · ${asset.components.find((c) => c.id === finding.componentId)?.name}` : ''}</div>
-      <Diagram url={asset.diagramUrl} hotspot={finding?.hotspot} fault={fault} />
+      <div className="ctx-sub">Diagram{finding?.componentId ? ` · ${asset.components.find((c) => c.id === finding.componentId)?.name}` : ''}
+        <button type="button" className="ghost-btn diag-open" onClick={() => setDiagOpen(true)}>⤢ Open</button></div>
+      <button type="button" className="diag-click" onClick={() => setDiagOpen(true)} aria-label="Open diagram full screen"><Diagram url={asset.diagramUrl} hotspot={finding?.hotspot} fault={fault} /></button>
+      {diagOpen && <DiagramModal asset={asset} hotspot={finding?.hotspot} fault={fault} onClose={() => setDiagOpen(false)} />}
     </section>
   );
 
@@ -168,6 +172,8 @@ export function ContextPanel({ finding, compact = false }: { finding?: Finding; 
               return <li key={st} className={done ? 'done' : ''}>{st === 'next_step' ? r.doneLabel ?? 'Next step' : statusLabel(st)}</li>;
             })}
           </ol>
+          <CloseJob r={r} />
+          {r.closure && <div className="trk-closure">📚 {r.closure.dronaId}: {r.closure.fix}</div>}
         </div>
       ))}
     </section>

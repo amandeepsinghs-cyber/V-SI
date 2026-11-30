@@ -504,3 +504,39 @@
 .v2.m .guide-ctl { flex-wrap: nowrap; gap: 4px; }
 .v2.m .guide-ctl .ghost-btn, .v2.m .guide-ctl .send-btn { padding: 6px 8px; font-size: 13px; white-space: nowrap; }
 .v2.m .guide-text { font-size: 15px; }
+
+/* ---------- §R ops ---------- */
+.close-job { margin-top: 6px; font-size: 12.5px; padding: 4px 10px; }
+.close-form { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.close-form .tb-input { flex: 1 1 auto; min-width: 0; padding: 6px 10px; border: 1px solid var(--vsi-border); border-radius: 10px; background: transparent; color: inherit; }
+.close-form .tb-input.mins { flex: 0 0 56px; }
+.trk-closure { margin-top: 4px; font-size: 12px; color: #fbbc04; }
+.appr-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.appr-role { max-width: 320px; }
+.appr.m .appr-tools .appr-role { max-width: 100%; flex: 1 1 100%; font-size: 12.5px; }
+.appr.m .appr-tools .ghost-btn { padding: 4px 8px; font-size: 12.5px; }
+.appr-r .ghost-btn { margin-left: 6px; padding: 3px 8px; font-size: 12px; }
+.ghost-btn.on { border-color: #1a73e8; color: #8ab4f8; }
+.mis-t { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+.mis-t th, .mis-t td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--vsi-border); }
+.mis-t td.bad { color: #f28b82; font-weight: 700; }
+.mis-note { margin-top: 8px; font-size: 12px; }
+.lib { padding: 20px 24px; max-width: 1000px; margin: 0 auto; }
+.lib.m { padding: 10px 12px; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.lib-search { display: flex; gap: 8px; margin: 6px 0 10px; }
+.lib-search .tb-input { flex: 1 1 auto; min-width: 0; padding: 8px 12px; border: 1px solid var(--vsi-border); border-radius: 12px; background: transparent; color: inherit; }
+.lib-list { display: grid; gap: 8px; }
+.lib.m .lib-list { overflow: auto; scrollbar-width: none; min-height: 0; flex: 1 1 auto; }
+.lib.m .lib-list::-webkit-scrollbar { display: none; }
+.lib-card.new { border-left-color: #34a853; }
+.diag-click { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.diag-open { float: right; padding: 2px 8px; font-size: 12px; }
+.diag-modal { max-width: 1100px; }
+.diag-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+.diag-body .diagram svg { width: 100%; height: auto; }
+.diag-comp { padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+.diag-comp.on { background: rgba(217,48,37,.15); }
+@media (max-width: 700px) { .diag-body { grid-template-columns: 1fr; } }
+.appr.m .appr-tools { width: 100%; min-width: 0; }
+.appr.m .appr-tools .appr-role { width: 100%; min-width: 0; box-sizing: border-box; }
+.appr.m .appr-head { min-width: 0; max-width: 100%; }

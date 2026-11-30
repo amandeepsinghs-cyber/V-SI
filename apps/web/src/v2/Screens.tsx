@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { attachFile, CaptureStage, TalkBar } from './Capture';
 import { ContextPanel, FindingCard } from './Context';
 import { GuideCard, JourneyBar } from './Journey';
+import { CloseJob, MisPanel } from './Ops';
 import { api2, type Report, type SopDocV2 } from './api2';
 import { statusLabel, useV2, type CaptureKind, type Turn } from './store2';
 
@@ -365,13 +366,15 @@ export function ReportView() {
 
 /* ------------------------------ Approvals (supervisor / MIS) ------------------------------ */
 export function Approvals({ mobile = false }: { mobile?: boolean }) {
-  const { requests, decide, openDoc, demos, makeReport } = useV2();
+  const { requests, decide, openDoc, demos, makeReport, approverRole, setApproverRole, alerts, enableAlerts } = useV2();
   const [more, setMore] = useState(false);
+  const [tab, setTab] = useState<'queue' | 'mis'>('queue');
+  const roles = [...new Set(Object.values(requests).map((r) => r.approver).concat(demos.map((d) => d.approver)).filter(Boolean))];
   const [idx, setIdx] = useState(0);
   const all = Object.values(requests).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const vert = (id: string) => demos.find((d) => d.demoId === id)?.vertical.split(/[ /·&]+/)[0] ?? id;
   const byVert = Object.entries(all.reduce<Record<string, number>>((m, r) => ({ ...m, [vert(r.demoId)]: (m[vert(r.demoId)] ?? 0) + 1 }), {}));
-  const pending = all.filter((r) => r.status === 'pending_approval');
+  const pending = all.filter((r) => r.status === 'pending_approval' && (!approverRole || r.approver === approverRole || r.approver?.startsWith(approverRole.split(' ')[0])));
   const done = all.filter((r) => r.status !== 'pending_approval');
   return (
     <div className={`appr${mobile ? ' m' : ''}`}>
@@ -379,7 +382,15 @@ export function Approvals({ mobile = false }: { mobile?: boolean }) {
         <div>
           <div className="demo-vert">Supervisor · MIS</div>
           <h2>Approvals · HZL Rampura Agucha</h2>
-          <button type="button" className="ghost-btn" onClick={() => void makeReport('all')}>📄 Shift report</button>
+          <div className="appr-tools">
+            <select className="select appr-role" value={approverRole} onChange={(e) => setApproverRole(e.target.value)} aria-label="Approving as">
+              <option value="">Approving as: any role (demo)</option>
+              {roles.map((r) => <option key={r} value={r}>Approving as: {r}</option>)}
+            </select>
+            <button type="button" className={`ghost-btn${alerts ? ' on' : ''}`} onClick={() => void enableAlerts()} title="Sound + notification on new requests">{alerts ? '🔔 Alerts on' : '🔕 Alerts'}</button>
+            <button type="button" className="ghost-btn" onClick={() => void makeReport('all')}>📄 Shift report</button>
+            {!mobile && <button type="button" className={`ghost-btn${tab === 'mis' ? ' on' : ''}`} onClick={() => setTab(tab === 'mis' ? 'queue' : 'mis')}>{tab === 'mis' ? '☰ Queue' : '📊 MIS'}</button>}
+          </div>
         </div>
         <div className="kpis2">
           <div className="kpi2"><b>{pending.length}</b><span>waiting</span></div>
@@ -387,7 +398,8 @@ export function Approvals({ mobile = false }: { mobile?: boolean }) {
           {byVert.slice(0, 4).map(([v, n]) => <div key={v} className="kpi2"><b>{n}</b><span>{v.toLowerCase()}</span></div>)}
         </div>
       </div>
-      {pending.length === 0 && <div className="empty2">No requests waiting. Field findings sent by workers appear here instantly.</div>}
+      {tab === 'mis' && <MisPanel />}
+      {tab === 'queue' && pending.length === 0 && <div className="empty2">No requests waiting{approverRole ? ` for ${approverRole}` : ''}. Field findings sent by workers appear here instantly.</div>}
       {mobile && !more && pending.length > 1 && (
         <div className="appr-pager">
           <button type="button" className="ghost-btn" onClick={() => setIdx((i) => (i - 1 + pending.length) % pending.length)} aria-label="Previous">‹</button>
@@ -395,7 +407,7 @@ export function Approvals({ mobile = false }: { mobile?: boolean }) {
           <button type="button" className="ghost-btn" onClick={() => setIdx((i) => (i + 1) % pending.length)} aria-label="Next">›</button>
         </div>
       )}
-      {(mobile && !more ? pending.slice(idx % Math.max(1, pending.length), (idx % Math.max(1, pending.length)) + 1) : pending).map((r) => (
+      {(tab === 'mis' ? [] : mobile && !more ? pending.slice(idx % Math.max(1, pending.length), (idx % Math.max(1, pending.length)) + 1) : pending).map((r) => (
         <div key={r.requestId} className={`appr-item${mobile ? ' compact' : ''}`}>
           <div className="appr-l">
             <div className="mono appr-id">{r.requestId} · {r.priority} · {vert(r.demoId)} · {new Date(r.createdAt).toLocaleTimeString()}</div>
@@ -421,10 +433,16 @@ export function Approvals({ mobile = false }: { mobile?: boolean }) {
         </button>
       )}
       {(!mobile || more) && done.length > 0 && <div className="ctx-sub" style={{ marginTop: 18 }}>Processed</div>}
-      {(!mobile || more ? done : []).map((r) => (
+      {(tab === 'mis' ? [] : !mobile || more ? done : []).map((r) => (
         <div key={r.requestId} className="appr-item muted">
-          <div className="appr-l"><span className="mono">{r.requestId}</span> · {r.title}</div>
-          <div className="appr-r"><b>{statusLabel(r.status, r)}</b></div>
+          <div className="appr-l"><span className="mono">{r.requestId}</span> · {r.title}
+            {r.closure && <div className="trk-closure">📚 {r.closure.dronaId}: {r.closure.fix}</div>}
+            <CloseJob r={r} />
+          </div>
+          <div className="appr-r"><b>{statusLabel(r.status, r)}</b>
+            {r.status !== 'rejected' && <button type="button" className="ghost-btn" onClick={() => void makeReport('session', 'wcr', r.requestId)}>📄 WCR</button>}
+            {['hazard_report', 'stop_work', 'ground_support_request', 'sick_wagon_request'].includes(r.actionType ?? '') && <button type="button" className="ghost-btn" onClick={() => void makeReport('session', 'incident', r.requestId)}>📄 Incident</button>}
+          </div>
         </div>
       ))}
     </div>
