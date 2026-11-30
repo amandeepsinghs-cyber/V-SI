@@ -23,6 +23,10 @@ registerProcessor('pcm16', Pcm16);`;
 
 export interface LiveHandle {
   stop: () => void;
+  /** Send a typed message (or a [system update] context line) into the live conversation; queued until the session is ready. */
+  sendText: (text: string) => void;
+  /** Mute the mic stream to Live (e.g. while the worker records a clip). */
+  muteMic: (muted: boolean) => void;
 }
 
 export async function startLive(opts: {
@@ -41,6 +45,11 @@ export async function startLive(opts: {
   const ws = new WebSocket(`${proto}://${location.host}/api/v2/live/ws?demoId=${encodeURIComponent(opts.demoId)}&code=${encodeURIComponent(code)}`);
   ws.binaryType = 'arraybuffer';
   opts.onState('connecting');
+  // Attach failure handlers immediately: a fast refusal (IAP 403, network) during mic setup must not be lost (it hung on
+  // "Connecting…" forever). The real handlers below take over once setup is done.
+  let earlyFail: string | null = null;
+  ws.onclose = () => { earlyFail = earlyFail ?? 'could not connect'; };
+  ws.onerror = () => { earlyFail = earlyFail ?? 'connection failed'; };
 
   const mic = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const inCtx = new AudioContext({ sampleRate: 16000 });
@@ -48,7 +57,10 @@ export async function startLive(opts: {
   const src = inCtx.createMediaStreamSource(mic);
   const node = new AudioWorkletNode(inCtx, 'pcm16');
   src.connect(node);
-  node.port.onmessage = (e) => ws.readyState === WebSocket.OPEN && ws.send(e.data as ArrayBuffer);
+  let micMuted = false;
+  node.port.onmessage = (e) => !micMuted && ws.readyState === WebSocket.OPEN && ws.send(e.data as ArrayBuffer);
+  let ready = false;
+  const queue: string[] = [];
 
   const outCtx = new AudioContext({ sampleRate: 24000 });
   let playAt = 0;
@@ -91,7 +103,12 @@ export async function startLive(opts: {
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return play(e.data as ArrayBuffer);
     const m = JSON.parse(e.data) as { type: string; role?: 'user' | 'model'; text?: string; message?: string; connectMs?: number; request?: import('./api2').ReqRecord; finding?: import('./api2').Finding; report?: import('./api2').Report };
-    if (m.type === 'ready') opts.onState('live', `${m.connectMs} ms`);
+    if (m.type === 'ready') {
+      ready = true;
+      window.clearTimeout(connectTimer);
+      queue.splice(0).forEach((t) => ws.send(JSON.stringify({ type: 'text', text: t })));
+      opts.onState('live', `${m.connectMs} ms`);
+    }
     else if (m.type === 'transcript' && m.text) st.liveText(m.role === 'user' ? 'worker' : 'vsi', m.text);
     else if (m.type === 'turn_complete') st.liveTurnEnd();
     else if (m.type === 'request' && m.request) st.addMyRequest(m.request);
@@ -105,10 +122,26 @@ export async function startLive(opts: {
     } else if (m.type === 'error') opts.onState('error', m.message);
   };
   let stopped = false;
+  const connectTimer = window.setTimeout(() => {
+    if (!ready && !stopped) fail('no answer from the live service');
+  }, 15000);
+  const fail = (why: string) => {
+    if (stopped) return;
+    stopped = true;
+    window.clearInterval(frameTimer);
+    window.clearTimeout(connectTimer);
+    try { ws.close(); } catch { /* ignore */ }
+    mic.getTracks().forEach((t) => t.stop());
+    if (inCtx.state !== 'closed') void inCtx.close();
+    flush();
+    if (outCtx.state !== 'closed') void outCtx.close();
+    opts.onState('error', why);
+  };
   const stop = () => {
     if (stopped) return; // idempotent: unmount + button + socket close may all call it
     stopped = true;
     window.clearInterval(frameTimer);
+    window.clearTimeout(connectTimer);
     try {
       ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'end' }));
       ws.close();
@@ -123,8 +156,19 @@ export async function startLive(opts: {
     opts.onState('closed');
   };
   ws.onclose = () => {
-    if (!stopped) opts.onState('closed');
+    if (stopped) return;
+    if (!ready) return fail('could not connect'); // never connected: a failure, not a normal end (D36 fallback)
+    opts.onState('closed');
   };
-  ws.onerror = () => opts.onState('error', 'connection failed');
-  return { stop };
+  ws.onerror = () => (ready ? opts.onState('error', 'connection lost') : fail('connection failed'));
+  if (earlyFail) setTimeout(() => fail(earlyFail!), 0); // refused while the mic was being set up
+  const sendText = (text: string) => {
+    if (stopped || !text.trim()) return;
+    if (ready && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'text', text }));
+    else queue.push(text);
+  };
+  const muteMic = (muted: boolean) => {
+    micMuted = muted;
+  };
+  return { stop, sendText, muteMic };
 }

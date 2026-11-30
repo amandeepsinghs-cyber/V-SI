@@ -161,6 +161,24 @@ def assist(req: AssistIn, request: Request) -> dict:
     return out
 
 
+class TranscribeIn(BaseModel):
+    audio: v2.MediaIn
+
+
+@router.post("/transcribe")
+def transcribe(req: TranscribeIn, request: Request) -> dict:
+    """A spoken question that goes WITH a clip (D32): any language -> verbatim transcript in the original script."""
+    v2._guard(request)
+    try:
+        out = genai.generate_json([{"inlineData": {"mimeType": req.audio.mimeType, "data": req.audio.data}},
+                                   {"text": 'Transcribe exactly what the person says, in the original language and script. '
+                                            'Return ONLY JSON: {"transcript": str, "language": str}'}],
+                                  "You are a precise multilingual transcriber (all Indian languages and dialects).", model=ASSIST_MODEL)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(503, f"transcription unavailable: {e}") from e
+    return {"transcript": (out.get("transcript") or "").strip(), "language": out.get("language") or ""}
+
+
 # --------------------------------------------------------------------------- TTS
 class TtsIn(BaseModel):
     text: str

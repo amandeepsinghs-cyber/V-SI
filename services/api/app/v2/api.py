@@ -171,6 +171,10 @@ def demos() -> dict:
             clips += [{"id": ph["id"], "label": ph["label"], "condition": (ph.get("expected") or {}).get("condition"), "kind": "photo",
                        "videoUrl": None, "imageUrl": f"/kb2/media/open_photos/{ph['file']}", "posterUrl": f"/kb2/media/open_photos/{ph['file']}"}
                       for ph in open_photos()]
+        for c in clips:  # M5: light card thumbnails (~40 KB instead of ~1 MB posters) when available
+            name = Path(c.get("posterUrl") or "").name
+            if name and (V2 / "media" / "thumbs" / name).exists():
+                c["thumbUrl"] = f"/kb2/media/thumbs/{name}"
         asset_name = k["assets"][d["assetId"]]["name"] if d.get("assetId") in k["assets"] else "Anything you point at"
         out.append({**d, "assetName": asset_name, "samples": clips})
     return {"demos": out, "modelAnalyze": genai.ANALYZE_MODEL, "frameModel": genai.FRAME_MODEL,

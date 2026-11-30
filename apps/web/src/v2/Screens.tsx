@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CaptureStage, TalkBar } from './Capture';
+import { attachFile, CaptureStage, TalkBar } from './Capture';
 import { ContextPanel, FindingCard } from './Context';
 import { api2, type Report, type SopDocV2 } from './api2';
-import { statusLabel, useV2, type Turn } from './store2';
+import { statusLabel, useV2, type CaptureKind, type Turn } from './store2';
 
 /* ------------------------------ Home: Google-like talkable page ------------------------------ */
 export function Home({ mobile }: { mobile: boolean }) {
@@ -20,15 +20,15 @@ export function Home({ mobile }: { mobile: boolean }) {
             else st.go('session');
           }} />
         </div>
-        <button type="button" className="home2-live" onClick={() => { useV2.getState().setAutoLive(true); void openDemo('OPEN'); }}>
-          🎙 Talk to V-SI live <span>sees through your camera · answers in your language · raises requests by voice</span>
+        <CaptureRow />
+        <button type="button" className="home2-live" onClick={() => void useV2.getState().liveStart()}>
+          🎙 Talk to V-SI live <span>a real conversation · any language · sees through your camera · raises requests by voice</span>
         </button>
-        <div className="home2-hint">🎙 speak · 🎥 record the machine · 🔊 record a sound · 📷 photo · ⇪ upload</div>
       </div>
       <div className="home2-demos">
         {demos.map((d) => (
           <button key={d.demoId} type="button" className={`demo-card${mobile ? ' tile' : ''}`} onClick={() => void openDemo(d.demoId)}>
-            {d.demoId === 'OPEN' ? <div className="demo-ph live-ph"><span>◎</span><b>LIVE</b></div> : d.samples[0]?.posterUrl ? <img src={d.samples.find((s) => s.condition === 'fault')?.posterUrl ?? d.samples[0].posterUrl!} alt="" /> : <div className="demo-ph">{d.demoId}</div>}
+            {d.demoId === 'OPEN' ? <div className="demo-ph live-ph"><span>◎</span><b>LIVE</b></div> : d.samples[0]?.posterUrl ? <img loading="lazy" src={(() => { const x = d.samples.find((s) => s.condition === 'fault') ?? d.samples[0]; return x.thumbUrl ?? x.posterUrl!; })()} alt="" /> : <div className="demo-ph">{d.demoId}</div>}
             <div className="demo-body">
               <div className="demo-vert">{d.vertical} · {d.demoId}</div>
               <div className="demo-title">{d.title}</div>
@@ -49,6 +49,32 @@ export function Home({ mobile }: { mobile: boolean }) {
         )}
       </div>
       {mobile && <div className="home2-note">Demo data · AI samples labelled · live captures analysed in real time</div>}
+    </div>
+  );
+}
+
+/* M1 (D31): multimedia capture is visible on the first screen. Each button opens the live check and starts that capture. */
+function CaptureRow() {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const start = (k: CaptureKind) => {
+    const st = useV2.getState();
+    st.setPendingCapture(k);
+    void st.openDemo(st.demoId && st.demoId !== 'OPEN' ? st.demoId : 'OPEN');
+  };
+  return (
+    <div className="home2-capture" role="group" aria-label="Show V-SI">
+      <button type="button" className="hc-btn" onClick={() => start('video')}><span>🎥</span>Video</button>
+      <button type="button" className="hc-btn" onClick={() => start('audio')}><span>🔊</span>Sound</button>
+      <button type="button" className="hc-btn" onClick={() => start('photo')}><span>📷</span>Photo</button>
+      <button type="button" className="hc-btn" onClick={() => fileRef.current?.click()}><span>📎</span>Upload</button>
+      <input ref={fileRef} type="file" hidden accept="image/*,video/*,audio/*,application/pdf" onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const st = useV2.getState();
+        void st.openDemo('OPEN');
+        attachFile(f, st.setDraft);
+        e.target.value = '';
+      }} />
     </div>
   );
 }

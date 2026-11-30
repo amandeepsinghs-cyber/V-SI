@@ -11,7 +11,7 @@ const SCREENS = [
   ['d5', '/?demo=D5'], ['approvals', '/?screen=approvals'],
 ];
 const MUST_SEE = { home: ['.home2-live', '.talkbar', '.v2-tabs'], approvals: ['.v2-tabs'] };
-const SESSION_MUST = ['.live-btn', '.talkbar', '.v2-tabs', '.m-ctx-chip'];
+const SESSION_MUST = ['.talkbar .tb-btn.mic', '.cap-video', '.cap-sound', '.cap-photo', '.talkbar', '.v2-tabs', '.m-ctx-chip'];
 
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -40,6 +40,10 @@ const SESSION_MUST = ['.live-btn', '.talkbar', '.v2-tabs', '.m-ctx-chip'];
         if (el.offsetParent === null) continue;
         const rc = el.getBoundingClientRect();
         if (rc.width > 0 && (rc.right > bound.right + 1 || rc.left < bound.left - 1)) clipped.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(rc.right - bound.right)}px`);
+      }
+      // D31: primary action labels must be readable (no ellipsis / cut-off text)
+      for (const el of document.querySelectorAll('.stage-controls .cap-btn .cl, .home2-capture .hc-btn')) {
+        if (el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1) clipped.push(`label "${el.textContent.trim()}" truncated`);
       }
       return { pageOverflow: doc.scrollHeight > innerHeight + 1 || doc.scrollWidth > innerWidth + 1, scrollers, hidden, clipped: clipped.slice(0, 6) };
     }, [name === 'home' ? MUST_SEE.home : name === 'approvals' ? MUST_SEE.approvals : SESSION_MUST, frameSel]);

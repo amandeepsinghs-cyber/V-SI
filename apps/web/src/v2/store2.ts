@@ -1,10 +1,21 @@
 import { create } from 'zustand';
-import { api2, type AssetCard, type ChatReply, type Demo, type Finding, type Report, type ReqRecord } from './api2';
+import { api2, blobToBase64, toWav, type AssetCard, type ChatReply, type Demo, type Finding, type Report, type ReqRecord } from './api2';
 import { speak as speakVoice, stopSpeaking } from './voice2';
+import { startLive, type LiveHandle } from './live';
 
 export const INTRO = 'I am V-SI, your Vedanta Intelligence AI Agent. Please tell me how I can help.';
 
 export type V2View = 'home' | 'session' | 'approvals';
+export type CaptureKind = 'video' | 'audio' | 'photo' | 'camera';
+export type LiveState = { state: 'connecting' | 'live' | 'speaking' | 'error'; t0: number; info?: string };
+/** A captured or attached clip waiting for review: preview → (optional question) → Send to V-SI, or Retake (D32). */
+export interface Draft {
+  kind: Exclude<CaptureKind, 'camera'> | 'file';
+  blob: Blob;
+  url: string;
+  mime: string;
+  label: string;
+}
 
 export interface Turn {
   id: string;
@@ -45,6 +56,17 @@ interface V2State {
   ask: (p: { text: string; media?: { mimeType: string; data: string }[]; sampleId?: string; mediaLabel?: string }) => Promise<Finding | null>;
   talk: (p: { text?: string; audio?: string; frame?: string | null }) => Promise<void>;
   makeReport: (scope?: 'session' | 'all') => Promise<Report | null>;
+  draft: Draft | null;
+  setDraft: (d: Draft | null) => void;
+  sendDraft: (q: { text?: string; questionAudio?: string }) => Promise<void>;
+  pendingCapture: CaptureKind | null;
+  live: LiveState | null;
+  liveDown: boolean;
+  liveStart: () => Promise<boolean>;
+  liveStop: () => void;
+  liveSay: (text: string, as: 'user' | 'context') => void;
+  liveMute: (m: boolean) => void;
+  setPendingCapture: (k: CaptureKind | null) => void;
   addReport: (r: Report) => void;
   reportId: string | null;
   openReport: (id: string | null) => void;
@@ -64,6 +86,13 @@ interface V2State {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 9);
+/** D34: one Gemini Live session for the whole app (Home + every session). The camera registers its frame source. */
+let liveHandle: LiveHandle | null = null;
+let liveFrameSource: (() => string | null) | null = null;
+export const setLiveFrameSource = (f: (() => string | null) | null) => {
+  liveFrameSource = f;
+};
+const liveOn = () => !!liveHandle;
 let introSpoken = false;
 const welcomeTurn = (): Turn => ({ id: uid(), role: 'vsi', text: INTRO, welcome: true });
 const compactFinding = (f?: Finding) =>
@@ -86,6 +115,10 @@ export const useV2 = create<V2State>((set, get) => ({
   speak: true,
   autoLive: false,
   reportId: null,
+  draft: null,
+  pendingCapture: null,
+  live: null,
+  liveDown: false,
 
   init: async () => {
     const d = await api2.demos();
@@ -118,6 +151,8 @@ export const useV2 = create<V2State>((set, get) => ({
     const demo = get().demos.find((d) => d.demoId === demoId);
     if (!demo) return;
     stopSpeaking();
+    get().setDraft(null);
+    if (liveHandle && demoId !== get().demoId) get().liveStop(); // the live session is grounded in one demo's SOPs
     set({ demoId, view: 'session', turns: [welcomeTurn()], asset: null });
     // D28: V-SI introduces itself (spoken once per visit; when Live starts, Live greets instead)
     if (!introSpoken && get().speak && !get().autoLive) {
@@ -154,7 +189,13 @@ export const useV2 = create<V2State>((set, get) => ({
       if (f.assetId && f.assetId !== get().asset?.assetId) set({ asset: await api2.asset(f.assetId) });
       else if (f.assetId) void get().refreshAsset();
       else if (get().demoId === 'OPEN') set({ asset: null });
-      if (get().speak && f.spokenReply) void speakVoice(f.spokenReply); // D26: Gemini TTS, never the browser voice
+      if (liveOn()) {
+        // D35: the clip's grounded verdict goes into the live conversation; Live speaks it (no duplicate TTS)
+        const cites = (f.citations ?? []).map((c) => `${c.sopId} line ${c.n}`).join(', ');
+        get().liveSay(`[system update] V-SI deep check of what the worker just sent (${mediaLabel ?? 'capture'}): condition ${f.condition}. ${f.finding}` +
+          `${cites ? ` SOP: ${cites}.` : ''}${f.action?.title ? ` Recommended: ${f.action.title}.` : ''} Tell the worker in one or two short sentences in their language, ` +
+          `then offer the next step or to send the request.`, 'context');
+      } else if (get().speak && f.spokenReply) void speakVoice(f.spokenReply); // D26: Gemini TTS, never the browser voice
       return f;
     } catch (e) {
       set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: '', error: (e as Error).message }] }));
@@ -166,6 +207,11 @@ export const useV2 = create<V2State>((set, get) => ({
   // current frame runs in parallel and is shown only if the person asked about the scene (no extra wait when they did).
   talk: async ({ text = '', audio, frame }) => {
     const { demoId, lang, turns } = get();
+    if (liveOn() && !audio && text.trim()) { // D35: typed text joins the live conversation, answered by voice
+      set((s) => ({ turns: [...s.turns.map((t) => (t.live && t.open ? { ...t, open: false } : t)), { id: uid(), role: 'worker', text, mediaLabel: '⌨ to Live' }] }));
+      get().liveSay(text, 'user');
+      return;
+    }
     if (get().busy) return;
     stopSpeaking();
     const wid = uid();
@@ -190,7 +236,7 @@ export const useV2 = create<V2State>((set, get) => ({
         return;
       }
       set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: c.reply, chat: c }] }));
-      if (get().speak) void speakVoice(c.reply);
+      if (get().speak && !liveOn()) void speakVoice(c.reply);
       if (c.intent === 'report') void get().makeReport('all');
     } catch (e) {
       set((s) => ({ busy: false, turns: [...s.turns, { id: uid(), role: 'vsi', text: '', error: (e as Error).message }] }));
@@ -215,6 +261,86 @@ export const useV2 = create<V2State>((set, get) => ({
     if (get().view !== 'session') set({ reportId: r.reportId });
   },
   openReport: (reportId) => set({ reportId }),
+
+  setDraft: (d) => {
+    const old = get().draft;
+    if (old && old.url !== d?.url) URL.revokeObjectURL(old.url);
+    set({ draft: d });
+  },
+  setPendingCapture: (pendingCapture) => set({ pendingCapture }),
+
+  // ---------------- Gemini Live (D34–D36)
+  liveStart: async () => {
+    if (liveHandle) return true;
+    stopSpeaking();
+    if (get().view !== 'session' || !get().demoId) {
+      set({ autoLive: true }); // suppress the spoken intro: Live greets
+      await get().openDemo(get().demoId ?? 'OPEN');
+      set({ autoLive: false });
+    }
+    if (!get().pendingCapture) set({ pendingCapture: 'camera' }); // Live sees what the worker sees
+    set({ live: { state: 'connecting', t0: Date.now() } });
+    try {
+      liveHandle = await startLive({
+        demoId: get().demoId ?? 'OPEN',
+        grabFrame: () => liveFrameSource?.() ?? null,
+        onState: (state, info) => {
+          if (state === 'closed') {
+            liveHandle = null;
+            set({ live: null });
+            return;
+          }
+          if (state === 'error') {
+            const wasReady = get().live?.state !== 'connecting';
+            liveHandle?.stop();
+            liveHandle = null;
+            set({ live: null, liveDown: !wasReady });
+            get().notify(wasReady ? `Live ended: ${info ?? 'connection lost'}. Tap 🎙 to reconnect.` : 'Live voice unavailable here — 🎙 now records a voice message instead.');
+            return;
+          }
+          const cur = get().live;
+          if (!cur || cur.state !== state || cur.info !== info) set({ live: { state, t0: cur?.t0 ?? Date.now(), info } });
+        },
+      });
+      return true;
+    } catch (e) {
+      liveHandle = null;
+      set({ live: null, liveDown: true });
+      get().notify(`Live voice unavailable (${(e as Error).message}) — 🎙 records a voice message instead.`);
+      return false;
+    }
+  },
+  liveStop: () => {
+    liveHandle?.stop();
+    liveHandle = null;
+    set({ live: null });
+  },
+  liveSay: (text, _as) => liveHandle?.sendText(text),
+  liveMute: (m) => liveHandle?.muteMic(m),
+  // D32: the clip and the worker's question travel together. A spoken question (any language) is transcribed first.
+  sendDraft: async ({ text = '', questionAudio }) => {
+    const d = get().draft;
+    if (!d || get().busy) return;
+    let q = text.trim();
+    if (questionAudio) {
+      set({ busy: true });
+      try {
+        q = (await api2.transcribe({ mimeType: 'audio/wav', data: questionAudio })).transcript.trim() || q;
+      } catch {
+        /* the clip still goes; V-SI asks its default question */
+      }
+      set({ busy: false });
+    }
+    let blob = d.blob;
+    let mime = d.mime || 'application/octet-stream';
+    if (mime.startsWith('audio/') && !/wav|mpeg|mp3|flac|aac/.test(mime)) {
+      blob = await toWav(d.blob);
+      mime = 'audio/wav';
+    }
+    const data = await blobToBase64(blob);
+    get().setDraft(null);
+    await get().ask({ text: q, media: [{ mimeType: mime.split(';')[0], data }], mediaLabel: d.label });
+  },
 
   sendProposal: async (turnId) => {
     const t = get().turns.find((x) => x.id === turnId);

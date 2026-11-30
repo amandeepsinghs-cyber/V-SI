@@ -380,3 +380,62 @@
 .v2.m .stage-controls .cap-btn.primary-live { flex: 2.4 1 0; padding: 0 8px; }
 .m-samples .m-sample-select { flex: 1 1 0; min-width: 0; width: 100%; }
 .m-samples .cap-btn { flex: none; }
+
+/* ---------- M1 Home capture row (D31: visible, labelled) ---------- */
+.home2-capture { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: min(640px, 100%); margin: 12px auto 0; }
+.hc-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 10px 4px; border-radius: 14px;
+  border: 1px solid var(--vsi-border); background: var(--vsi-surface, rgba(255,255,255,.04)); color: var(--vsi-text); font-weight: 600; font-size: 13.5px; cursor: pointer; min-width: 0; }
+.hc-btn span { font-size: 22px; line-height: 1; }
+.hc-btn:hover { border-color: #1a73e8; }
+.home2.m .home2-capture { margin: 6px 0 0; gap: 6px; }
+.home2.m .hc-btn { padding: 6px 2px; font-size: 12.5px; border-radius: 12px; }
+.home2.m .hc-btn span { font-size: 19px; }
+
+/* ---------- M2 Session capture buttons: always labelled ---------- */
+.stage-controls .cap-btn.recording { background: #d93025; color: #fff; border-color: #d93025; }
+.stage-controls .cap-btn.ready { border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26,115,232,.35); }
+.v2.m .stage-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.v2.m .stage-controls .cap-btn { min-width: 0; padding: 0 4px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 36px; }
+.v2.m .stage-controls .cap-btn.primary-live { grid-column: span 3; font-size: 14px; }
+.v2.m .stage-controls .cap-btn.cam-btn { grid-column: span 1; }
+.v2.m .stage-controls:not(:has(.cap-vibe)) .cap-photo { grid-column: span 2; }
+
+/* ---------- M3 recording + preview ---------- */
+.rec-badge { display: flex; align-items: center; gap: 8px; }
+.rec-level { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.3); overflow: hidden; }
+.rec-level i, .level-bar i { display: block; height: 100%; background: #34a853; transition: width .08s linear; }
+.draft-audio { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 100%; }
+.draft-audio-icon { font-size: 44px; }
+.draft-audio audio { width: min(92%, 420px); }
+.level-bar { width: min(70%, 320px); height: 10px; border-radius: 5px; background: rgba(255,255,255,.15); overflow: hidden; }
+.rec-pulse { animation: recpulse 1s ease-in-out infinite; }
+@keyframes recpulse { 50% { transform: scale(1.12); opacity: .75; } }
+.stage-frame video.draft-media { object-fit: contain; background: #000; }
+.draft-bar { position: absolute; left: 8px; right: 8px; top: 8px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 12px;
+  background: rgba(10, 16, 28, .82); backdrop-filter: blur(6px); z-index: 3; }
+.draft-bar .draft-lbl { flex: 1 1 auto; min-width: 0; font-size: 12px; color: #e8eaed; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.draft-bar .send-btn, .draft-bar .ghost-btn { flex: none; padding: 6px 10px; font-size: 13px; }
+.v2.m .draft-bar .draft-lbl { display: none; }
+.v2.m .draft-bar { justify-content: flex-end; }
+
+/* ---------- §L Live by default ---------- */
+.v2.m .stage-controls { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.v2.m .stage-controls .cap-btn.cam-btn, .v2.m .stage-controls:not(:has(.cap-vibe)) .cap-photo { grid-column: auto; }
+.tb-btn.mic.live-connecting { background: #5f6368; color: #fff; }
+.tb-btn.mic.live-live { background: #1e8e3e; color: #fff; animation: livepulse 1.6s ease-in-out infinite; }
+.tb-btn.mic.live-speaking { background: #1a73e8; color: #fff; }
+@keyframes livepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(30,142,62,.55); } 50% { box-shadow: 0 0 0 8px rgba(30,142,62,0); } }
+.live-pill { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(30,142,62,.92); }
+.live-pill.connecting { background: rgba(95,99,104,.92); }
+.live-pill.speaking { background: rgba(26,115,232,.92); }
+/* capture buttons: icon + label; on phones icon above label so every label fits (no truncation) */
+.stage-controls .cap-btn .ci { margin-right: 4px; }
+.v2.m .stage-controls .cap-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; padding: 2px 2px; line-height: 1.1; }
+.v2.m .stage-controls .cap-btn .ci { margin: 0; font-size: 16px; }
+.v2.m .stage-controls .cap-btn .cl { font-size: 11.5px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .appr.m .kpis2 { grid-template-columns: repeat(2, 1fr); }
+  .appr.m .kpi2:nth-child(n+3) { display: none; }
+  .appr.m .appr-item.compact .cite-line { display: none; }
+  .appr.m .appr-item.compact .appr-find { -webkit-line-clamp: 1; }
+}

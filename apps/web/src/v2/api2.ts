@@ -7,6 +7,7 @@ export interface Sample {
   videoUrl?: string | null;
   posterUrl?: string | null;
   imageUrl?: string | null;
+  thumbUrl?: string | null;
   kind?: string;
 }
 export interface Demo {
@@ -211,14 +212,32 @@ const accessCode = () => {
 
 async function j<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const res = await fetch(path, {
+    credentials: 'same-origin',
     ...init,
     headers: { 'Content-Type': 'application/json', 'X-VSI-Code': accessCode(), ...(init?.headers ?? {}) },
   });
-  if (res.status === 401 && !retried) {
-    const c = window.prompt('Enter the V-SI demo access code');
-    if (c) {
-      localStorage.setItem(CODE_KEY, c.trim());
-      return j<T>(path, init, true);
+  if (res.status === 401) {
+    let detail = '';
+    try {
+      detail = ((await res.clone().json()) as { detail?: string }).detail ?? '';
+    } catch {
+      /* IAP 401 responses are plain text / HTML, not JSON */
+    }
+    if (detail === 'access code required' && !retried) {
+      const c = window.prompt('Enter the V-SI demo access code');
+      if (c) {
+        localStorage.setItem(CODE_KEY, c.trim());
+        return j<T>(path, init, true);
+      }
+    } else if (detail !== 'access code required') {
+      // IAP returns 401 to AJAX requests when the Google sign-in cookie has expired; reload once to refresh sign-in.
+      const last = Number(sessionStorage.getItem('vsi_iap_reload_at') ?? '0');
+      if (Date.now() - last > 15000) {
+        sessionStorage.setItem('vsi_iap_reload_at', String(Date.now()));
+        window.location.reload();
+        return new Promise<T>(() => undefined);
+      }
+      throw new Error('Sign-in session expired. Please reload the page to sign in again.');
     }
   }
   if (!res.ok) {
@@ -245,6 +264,8 @@ export const api2 = {
   assist: (b: { demoId?: string; text: string; lang: string; audio?: { mimeType: string; data: string }; history?: { role: string; text: string }[];
     lastFinding?: Record<string, unknown> | null; hasCamera?: boolean }) =>
     j<ChatReply>('/api/v2/assist', { method: 'POST', body: JSON.stringify(b) }),
+  transcribe: (audio: { mimeType: string; data: string }) =>
+    j<{ transcript: string; language: string }>('/api/v2/transcribe', { method: 'POST', body: JSON.stringify({ audio }) }),
   createReport: (b: { demoId?: string; findings?: Record<string, unknown>[]; requestedBy?: string; requestIds?: string[] }) =>
     j<Report>('/api/v2/reports', { method: 'POST', body: JSON.stringify(b) }),
   report: (id: string) => j<Report>(`/api/v2/reports/${id}`),
@@ -257,7 +278,13 @@ export const api2 = {
 export const blobToBase64 = (b: Blob) =>
   new Promise<string>((resolve, reject) => {
     const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(',')[1]);
+    // data URLs look like "data:video/webm;codecs=vp8,opus;base64,AAAA" — the MIME type itself can contain a comma,
+    // so cut at ";base64," (splitting at the first comma corrupted every recorded video: Gemini 400 TYPE_BYTES).
+    r.onload = () => {
+      const s = String(r.result);
+      const i = s.indexOf(';base64,');
+      resolve(i >= 0 ? s.slice(i + 8) : s.slice(s.indexOf(',') + 1));
+    };
     r.onerror = reject;
     r.readAsDataURL(b);
   });

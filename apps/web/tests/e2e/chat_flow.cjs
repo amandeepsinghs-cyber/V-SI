@@ -71,21 +71,7 @@ const GURMUKHI = /[\u0A00-\u0A7F]/;
     await w.click('.doc .ghost-btn:has-text("Close")');
   });
 
-  if (process.env.FAKE_WAV) {
-    await step('talk-bar mic: spoken Punjabi → Punjabi transcript + Punjabi reply', async () => {
-      const n = await countChat();
-      await w.click('.sess-bar .tb-btn.mic');
-      await w.waitForSelector('.sess-bar .tb-btn.mic.on', { timeout: 5000 });
-      await w.waitForTimeout(9000); // the recording plays once; silence auto-stops, or tap to send
-      if (await w.$('.sess-bar .tb-btn.mic.on')) await w.click('.sess-bar .tb-btn.mic');
-      await w.waitForFunction((k) => document.querySelectorAll('.chat-bub').length > k, n, { timeout: 45000 });
-      const heard = (await w.$$eval('.bub.worker', (els) => els.map((e) => e.textContent ?? ''))).pop() ?? '';
-      const t = await lastVsi();
-      if (!GURMUKHI.test(heard)) throw new Error(`transcript not Punjabi: ${heard.slice(0, 80)}`);
-      if (!GURMUKHI.test(t)) throw new Error(`reply not Punjabi: ${t.slice(0, 80)}`);
-      await shot('c04_punjabi_voice');
-    });
-  }
+  // the spoken (Punjabi) path is now Gemini Live by default (D34) — covered by tests/e2e/live_flow.cjs
 
   await step('request by text → proposal → Send → visible in Approvals', async () => {
     const n = await countChat();

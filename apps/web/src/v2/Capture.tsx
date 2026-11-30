@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { blobToBase64, toWav } from './api2';
-import { useV2 } from './store2';
+import { setLiveFrameSource, useV2, type CaptureKind, type Draft } from './store2';
 import { recordSpeech, stopSpeaking, type Recorder } from './voice2';
-import { startLive, type LiveHandle } from './live';
 
 type Mode = 'idle' | 'camera' | 'recording-video' | 'recording-audio';
+const MAX_S = { video: 30, audio: 20 } as const; // D32
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** When the live camera is on, asking a question (voice or text) automatically attaches the current frame. */
 let frameGrabber: (() => string | null) | null = null;
 
 /** Talk/Show bar: mic (voice question), record video+sound, record sound, photo, upload, type. */
 export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () => void }) {
-  const { ask, busy, talk } = useV2();
+  const { busy, talk, draft, sendDraft, setDraft, live, liveDown, liveStart, liveStop } = useV2();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!live) return;
+    const iv = window.setInterval(() => tick((x) => x + 1), 1000);
+    return () => window.clearInterval(iv);
+  }, [live]);
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
   const [level, setLevel] = useState(0);
@@ -24,21 +30,32 @@ export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () 
     if (busy) return;
     onStart?.();
     setText('');
+    if (useV2.getState().draft) return sendDraft({ text: t }); // D32: the question goes WITH the clip
     await talk({ text: t, frame: frameGrabber?.() ?? null });
   };
 
   // D27: tap to speak in ANY language (Punjabi, Hindi, Odia …): the recording goes to Gemini, not the browser speech engine.
   // Stops by itself after a short pause, or tap again to send.
+  // D34: the mic IS Gemini Live — tap to start a continuous conversation, tap again to end. With a clip waiting for
+  // review, the mic records a spoken question for that clip instead. If Live cannot connect: record-and-reply (D36).
   const mic = async () => {
     if (listening) {
       recRef.current?.stop();
       return;
     }
-    if (busy) return;
+    if (useV2.getState().live) {
+      liveStop();
+      return;
+    }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       useV2.getState().notify('The microphone needs HTTPS. Type your question instead.');
       return;
     }
+    if (!useV2.getState().draft && !useV2.getState().liveDown) {
+      onStart?.();
+      if (await liveStart()) return;
+    }
+    if (busy) return;
     stopSpeaking();
     setListening(true);
     recRef.current = await recordSpeech(setLevel, (wav, err) => {
@@ -48,49 +65,57 @@ export function TalkBar({ big = false, onStart }: { big?: boolean; onStart?: () 
       if (err) useV2.getState().notify(err);
       if (!wav) return;
       onStart?.();
-      void talk({ audio: wav, frame: frameGrabber?.() ?? null });
+      if (useV2.getState().draft) void sendDraft({ questionAudio: wav }); // spoken question about the clip, any language
+      else void talk({ audio: wav, frame: frameGrabber?.() ?? null });
     });
   };
 
-  const onFile = async (f?: File) => {
+  // M4: attaching a file makes a draft (preview + optional question), it is not sent blindly
+  const onFile = (f?: File) => {
     if (!f) return;
     onStart?.();
-    let blob: Blob = f;
-    let mime = f.type || 'application/octet-stream';
-    if (mime.startsWith('audio/') && !/wav|mpeg|mp3|ogg|flac|aac/.test(mime)) {
-      blob = await toWav(f);
-      mime = 'audio/wav';
-    }
-    await ask({ text, media: [{ mimeType: mime, data: await blobToBase64(blob) }], mediaLabel: `📎 ${f.name}` });
-    setText('');
+    attachFile(f, setDraft);
+    if (fileRef.current) fileRef.current.value = '';
   };
 
   return (
     <div className={`talkbar${big ? ' big' : ''}`}>
-      <button type="button" className={`tb-btn mic${listening ? ' on' : ''}`} onClick={() => void mic()} title="Speak in any language (tap again to send)"
-        aria-label={listening ? 'Stop and send' : 'Speak'} style={listening ? { boxShadow: `0 0 0 ${2 + Math.round(level * 10)}px rgba(26,115,232,.25)` } : undefined}>
-        {listening ? '■' : '🎙'}
+      <button type="button" className={`tb-btn mic${listening ? ' on' : ''}${live ? ` live-${live.state}` : ''}`} onClick={() => void mic()}
+        title={live ? 'End the live conversation' : draft ? 'Speak your question about this clip' : 'Talk to V-SI live, in any language'}
+        aria-label={live ? 'End live' : listening ? 'Stop and send' : 'Talk live'} style={listening ? { boxShadow: `0 0 0 ${2 + Math.round(level * 10)}px rgba(26,115,232,.25)` } : undefined}>
+        {live ? (live.state === 'connecting' ? '…' : '■') : listening ? '■' : '🎙'}
       </button>
       <input
         className="tb-input"
         value={text}
-        placeholder={listening ? 'Listening… speak in any language' : big ? 'Ask V-SI anything, in any language, or show it a machine…' : 'Ask or speak in any language…'}
+        placeholder={live ? (live.state === 'connecting' ? 'Connecting to V-SI live…' : `● Live ${Math.floor((Date.now() - live.t0) / 1000)}s · just talk, or type here · ■ ends`)
+          : listening ? 'Listening… speak in any language' : liveDown && !draft ? 'Live unavailable · 🎙 records a voice message' : draft ? 'Add a question about it (optional)…' : big ? 'Ask V-SI anything, in any language, or show it a machine…' : 'Ask or speak in any language…'}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && text.trim() && void submit(text)}
+        onKeyDown={(e) => e.key === 'Enter' && (text.trim() || draft) && void submit(text)}
       />
-      <button type="button" className="tb-btn" onClick={() => fileRef.current?.click()} title="Upload photo, video, sound or PDF" aria-label="Upload">⇪</button>
-      <input ref={fileRef} type="file" hidden accept="image/*,video/*,audio/*,application/pdf" onChange={(e) => void onFile(e.target.files?.[0])} />
-      <button type="button" className="tb-send" disabled={busy || !text.trim()} onClick={() => void submit(text)}>
-        {busy ? 'V-SI is thinking…' : 'Ask'}
+      <button type="button" className="tb-btn" onClick={() => fileRef.current?.click()} title="Attach a photo, video, sound or PDF" aria-label="Attach">📎</button>
+      <input ref={fileRef} type="file" hidden accept="image/*,video/*,audio/*,application/pdf" onChange={(e) => onFile(e.target.files?.[0])} />
+      <button type="button" className="tb-send" disabled={busy || (!text.trim() && !draft)} onClick={() => void submit(text)}>
+        {busy ? 'V-SI is thinking…' : draft ? 'Send' : 'Ask'}
       </button>
     </div>
   );
 }
 
-/** Capture stage: live camera preview + record 8 s video with sound, record sound only, take photo. */
+export function attachFile(f: File, setDraft: (d: Draft | null) => void) {
+  const mime = f.type || 'application/octet-stream';
+  const kind: Draft['kind'] = mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('image/') ? 'photo' : 'file';
+  const icon = { video: '🎥', audio: '🔊', photo: '📷', file: '📄' }[kind];
+  setDraft({ kind, blob: f, url: URL.createObjectURL(f), mime, label: `${icon} ${f.name}` });
+}
+
+/** Capture stage (D31/D32): live camera, video+sound and sound recording with tap start / tap stop, photo, then a
+ *  preview with Send to V-SI / Retake; the question can be typed or spoken in the talk bar and goes with the clip. */
 export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | null; sampleImage?: string | null }) {
-  const { ask, busy } = useV2();
+  const { busy, draft, setDraft, sendDraft } = useV2();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const [level, setLevel] = useState(0);
   const streamRef = useRef<MediaStream | null>(null);
   const [mode, setMode] = useState<Mode>('idle');
   const [secs, setSecs] = useState(0);
@@ -100,8 +125,20 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
   useEffect(() => () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     frameGrabber = null;
+    setLiveFrameSource(null);
   }, []);
   useEffect(() => {
+    setLiveFrameSource(mode === 'camera' || mode === 'recording-video' ? () => {
+      const v = videoRef.current;
+      if (!v || !v.videoWidth || !v.srcObject) return null;
+      const c = document.createElement('canvas');
+      const scale = Math.min(1, 768 / v.videoWidth);
+      c.width = Math.round(v.videoWidth * scale);
+      c.height = Math.round(v.videoHeight * scale);
+      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+    } : null);
+    useV2.getState().liveMute(mode === 'recording-video' || mode === 'recording-audio'); // the clip's sound is not a question to Live
     frameGrabber = mode === 'camera' ? () => {
       const v = videoRef.current;
       if (!v || !v.videoWidth) return null;
@@ -138,39 +175,84 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
   };
 
   const record = async (audioOnly: boolean) => {
+    if (recRef.current && recRef.current.state === 'recording') { // tap again = stop
+      recRef.current.stop();
+      return;
+    }
+    setErr(null);
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setErr('Camera and microphone need HTTPS or localhost. Use 📎 attach or a sample.');
+      return;
+    }
+    setDraft(null);
     let s = streamRef.current;
+    if (s && !audioOnly && !s.getVideoTracks().length) s = null;
     if (!s) {
       try {
         s = await navigator.mediaDevices.getUserMedia(audioOnly ? { audio: true } : { video: { facingMode: { ideal: 'environment' } }, audio: true });
         streamRef.current = s;
+        if (!audioOnly) {
+          setMode('camera');
+          requestAnimationFrame(() => {
+            if (videoRef.current) {
+              videoRef.current.srcObject = s;
+              void videoRef.current.play();
+            }
+          });
+        }
       } catch (e) {
         setErr(`Microphone unavailable: ${(e as Error).message}`);
         return;
       }
     }
     const tracks = audioOnly ? s.getAudioTracks() : s.getTracks();
-    const rec = new MediaRecorder(new MediaStream(tracks), audioOnly ? undefined : { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus') ? 'video/webm;codecs=vp8,opus' : 'video/webm' });
+    const vmime = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((m) => MediaRecorder.isTypeSupported(m));
+    const rec = new MediaRecorder(new MediaStream(tracks), audioOnly ? undefined : vmime ? { mimeType: vmime } : undefined);
+    recRef.current = rec;
     const chunks: Blob[] = [];
+    // level meter (both modes have sound)
+    let ctx: AudioContext | null = null;
+    let raf = 0;
+    if (s.getAudioTracks().length) {
+      ctx = new AudioContext();
+      const an = ctx.createAnalyser();
+      an.fftSize = 512;
+      ctx.createMediaStreamSource(new MediaStream(s.getAudioTracks())).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      const loop = () => {
+        an.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) sum += v * v;
+        setLevel(Math.min(1, Math.sqrt(sum / buf.length) * 8));
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+    }
+    const t0 = Date.now();
+    const max = audioOnly ? MAX_S.audio : MAX_S.video;
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    rec.onstop = async () => {
+    rec.onstop = () => {
+      cancelAnimationFrame(raf);
+      void ctx?.close().catch(() => undefined);
+      setLevel(0);
+      window.clearInterval(iv);
+      recRef.current = null;
+      const secsTaken = Math.max(1, Math.round((Date.now() - t0) / 1000));
       const raw = new Blob(chunks, { type: rec.mimeType });
-      setMode(streamRef.current?.getVideoTracks().length ? 'camera' : 'idle');
       if (audioOnly) {
-        const wav = await toWav(raw);
-        await ask({ text: '', media: [{ mimeType: 'audio/wav', data: await blobToBase64(wav) }], mediaLabel: '🔊 8 s sound recording' });
-      } else {
-        setPreview(URL.createObjectURL(raw));
-        await ask({ text: '', media: [{ mimeType: 'video/webm', data: await blobToBase64(raw) }], mediaLabel: '🎥 8 s video with sound' });
-      }
+        streamRef.current?.getVideoTracks().length ? setMode('camera') : (streamRef.current?.getTracks().forEach((t) => t.stop()), streamRef.current = null, setMode('idle'));
+      } else setMode('camera');
+      setDraft({ kind: audioOnly ? 'audio' : 'video', blob: raw, url: URL.createObjectURL(raw), mime: rec.mimeType || (audioOnly ? 'audio/webm' : 'video/webm'),
+        label: audioOnly ? `🔊 Sound recording · ${fmt(secsTaken)}` : `🎥 Video with sound · ${fmt(secsTaken)}` });
     };
     setMode(audioOnly ? 'recording-audio' : 'recording-video');
-    setSecs(8);
-    rec.start();
-    const iv = setInterval(() => setSecs((x) => x - 1), 1000);
-    setTimeout(() => {
-      clearInterval(iv);
-      rec.stop();
-    }, 8000);
+    setSecs(0);
+    rec.start(500);
+    const iv = window.setInterval(() => {
+      const el = Math.round((Date.now() - t0) / 1000);
+      setSecs(el);
+      if (el >= max && rec.state === 'recording') rec.stop();
+    }, 250);
   };
 
   const photo = async () => {
@@ -180,66 +262,19 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
     c.width = v.videoWidth;
     c.height = v.videoHeight;
     c.getContext('2d')!.drawImage(v, 0, 0);
-    const data = c.toDataURL('image/jpeg', 0.88);
-    setPreview(data);
-    await ask({ text: '', media: [{ mimeType: 'image/jpeg', data: data.split(',')[1] }], mediaLabel: '📷 Photo' });
+    c.toBlob((b) => b && setDraft({ kind: 'photo', blob: b, url: URL.createObjectURL(b), mime: 'image/jpeg', label: '📷 Photo' }), 'image/jpeg', 0.88);
   };
 
-  const [live, setLive] = useState<{ h: LiveHandle | null; state: string; info?: string; t0: number } | null>(null);
-  const [, tick] = useState(0);
+  // M1: a capture requested from Home starts as soon as the session opens
+  const pending = useV2((st) => st.pendingCapture);
   useEffect(() => {
-    if (!live) return;
-    const iv = window.setInterval(() => tick((x) => x + 1), 1000);
-    return () => window.clearInterval(iv);
-  }, [live]);
-  // stop the live session only when the stage unmounts (not on every live-state change: that looped — React #185)
-  const liveRef = useRef<LiveHandle | null>(null);
-  useEffect(() => () => liveRef.current?.stop(), []);
-  const toggleLive = async () => {
-    if (live) {
-      liveRef.current?.stop();
-      liveRef.current = null;
-      setLive(null);
-      return;
-    }
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setErr('Live voice needs HTTPS or localhost.');
-      return;
-    }
-    const demoId = useV2.getState().demoId ?? 'OPEN';
-    if (mode === 'idle') await startCamera(); // Live-first: V-SI should see what the worker sees
-    setLive({ h: null, state: 'connecting', t0: Date.now() });
-    try {
-      const h = await startLive({
-        demoId,
-        grabFrame: () => {
-          const v = videoRef.current;
-          if (!v || !v.videoWidth || !v.srcObject) return null;
-          const c = document.createElement('canvas');
-          const scale = Math.min(1, 768 / v.videoWidth);
-          c.width = Math.round(v.videoWidth * scale);
-          c.height = Math.round(v.videoHeight * scale);
-          c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
-          return c.toDataURL('image/jpeg', 0.7).split(',')[1];
-        },
-        onState: (state, info) => setLive((cur) => (cur && (cur.state !== state || cur.info !== info) ? { ...cur, state, info } : cur)),
-      });
-      liveRef.current = h;
-      setLive((cur) => (cur ? { ...cur, h } : { h, state: 'live', t0: Date.now() }));
-    } catch (e) {
-      setErr(`Live voice unavailable: ${(e as Error).message}`);
-      setLive(null);
-    }
-  };
-
-  const autoLive = useV2((st) => st.autoLive);
-  useEffect(() => {
-    if (autoLive && !live) {
-      useV2.getState().setAutoLive(false);
-      void toggleLive();
-    }
+    if (!pending) return;
+    useV2.getState().setPendingCapture(null);
+    if (pending === 'video') void record(false);
+    else if (pending === 'audio') void record(true);
+    else if (mode === 'idle') void startCamera(); // 'photo' and 'camera' (Live sees what the worker sees)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoLive]);
+  }, [pending]);
 
   // G6 (V07 phone sensors, light): hold the phone on the guard / bearing housing for 8 s; the accelerometer summary goes to V-SI.
   const canVibe = typeof window !== 'undefined' && 'DeviceMotionEvent' in window && navigator.maxTouchPoints > 0;
@@ -285,11 +320,20 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
       `Is this normal for this machine and what should I do?` });
   };
 
+  const liveState = useV2((st) => st.live?.state);
   const recording = mode === 'recording-video' || mode === 'recording-audio';
+  const showLive = mode !== 'idle' && !draft && !preview;
+  const kindOf = (k: CaptureKind) => (k === 'video' ? mode === 'recording-video' : k === 'audio' ? mode === 'recording-audio' : false);
   return (
     <div className="stage">
-      <div className={`stage-frame${recording ? ' rec' : ''}${busy ? ' scanning' : ''}${mode !== 'idle' && !preview ? ' live' : ''}`}>
-        {mode !== 'idle' && !preview ? (
+      <div className={`stage-frame${recording ? ' rec' : ''}${busy ? ' scanning' : ''}${showLive ? ' live' : ''}`}>
+        {draft ? (
+          draft.kind === 'video' ? <video key={draft.url} src={draft.url} controls playsInline className="draft-media" />
+          : draft.kind === 'audio' ? (
+            <div className="draft-audio"><div className="draft-audio-icon">🔊</div><audio key={draft.url} src={draft.url} controls /></div>
+          ) : draft.kind === 'photo' ? <img key={draft.url} src={draft.url} alt="Captured" className="scene-img" />
+          : <div className="stage-empty"><div className="stage-empty-icon">📄</div><div>{draft.label}</div></div>
+        ) : showLive ? (
           <video ref={videoRef} muted playsInline />
         ) : preview?.startsWith('data:image') ? (
           <img src={preview} alt="Captured" />
@@ -299,36 +343,52 @@ export function CaptureStage({ sampleUrl, sampleImage }: { sampleUrl?: string | 
           <img key={sampleImage} src={sampleImage} alt="Sample" className={sampleImage.includes('/commercial/') ? 'doc-img' : 'scene-img'} />
         ) : sampleUrl ? (
           <video key={sampleUrl} src={sampleUrl} controls playsInline loop />
+        ) : mode === 'recording-audio' ? (
+          <div className="draft-audio"><div className="draft-audio-icon rec-pulse">🔊</div><div className="level-bar"><i style={{ width: `${Math.round(level * 100)}%` }} /></div></div>
         ) : (
           <div className="stage-empty">
             <div className="stage-empty-icon">◎</div>
-            <div>Talk to V-SI in any language · show it a machine, a sound or a document</div>
+            <div>Record a video or a sound, take a photo, or talk to V-SI in any language</div>
           </div>
         )}
-        {mode !== 'idle' && !preview && !recording && <div className="live-badge">● LIVE</div>}
-        {!(mode !== 'idle' && !preview) && !preview && sampleImage && <div className="sample-badge">{sampleImage.includes('/commercial/') ? 'Synthetic demo invoice' : 'AI-generated sample photo · not a real site'}</div>}
-        {!(mode !== 'idle' && !preview) && !preview && !sampleImage && sampleUrl && <div className="sample-badge">AI-generated sample · not a real recording</div>}
-        {recording && <div className="rec-badge">● REC {secs}s · {mode === 'recording-audio' ? 'sound' : 'video + sound'}</div>}
+        {showLive && !recording && <div className="live-badge">● CAMERA{liveState ? ' · V-SI SEES THIS' : ''}</div>}
+        {liveState && <div className={`live-pill ${liveState}`}>{liveState === 'connecting' ? 'Connecting to V-SI live…' : liveState === 'speaking' ? '🔊 V-SI is speaking' : '🎙 Live · listening'}</div>}
+        {!draft && !showLive && !preview && sampleImage && <div className="sample-badge">{sampleImage.includes('/commercial/') ? 'Synthetic demo invoice' : 'AI-generated sample photo · not a real site'}</div>}
+        {!draft && !showLive && !preview && !sampleImage && sampleUrl && <div className="sample-badge">AI-generated sample · not a real recording</div>}
+        {recording && (
+          <div className="rec-badge">● REC {fmt(secs)} / {fmt(mode === 'recording-audio' ? MAX_S.audio : MAX_S.video)} · {mode === 'recording-audio' ? 'sound' : 'video + sound'}
+            <span className="rec-level"><i style={{ width: `${Math.round(level * 100)}%` }} /></span></div>
+        )}
+        {draft && !busy && (
+          <div className="draft-bar">
+            <span className="draft-lbl">{draft.label} · add a question below (optional)</span>
+            <button type="button" className="ghost-btn" onClick={() => setDraft(null)}>↺ Retake</button>
+            <button type="button" className="send-btn" onClick={() => void sendDraft({})}>Send to V-SI ▶</button>
+          </div>
+        )}
         {busy && <span className="scan-line" />}
         {busy && <div className="stage-status">V-SI is looking and listening…</div>}
       </div>
       {err && <div className="stage-err">{err}</div>}
-      {live?.state === 'error' && <div className="stage-err">Live: {live.info}</div>}
       <div className="stage-controls">
-        <button type="button" className={`cap-btn live-btn primary-live${live ? ' on' : ''}`} onClick={() => void toggleLive()} disabled={recording}
-          title="Talk with V-SI in real time (Gemini Live): it sees through the camera, answers by voice, checks and raises requests when you say so.">
-          {live ? `■ Stop live ${live.state === 'speaking' ? '· speaking' : live.state === 'connecting' ? '· connecting' : live.state === 'error' ? '· error' : ''} ${Math.floor((Date.now() - live.t0) / 1000)}s` : '🎙 Talk live'}
+        <button type="button" className="cap-btn cam-btn" onClick={() => void startCamera()} disabled={busy || recording}><span className="ci">◎</span><span className="cl">Camera</span></button>
+        <button type="button" className={`cap-btn cap-video${kindOf('video') ? ' recording' : ''}`} onClick={() => void record(false)} disabled={busy || mode === 'recording-audio'}
+          title={`Record video with sound (tap again to stop, max ${MAX_S.video} s)`}>
+          <span className="ci">{kindOf('video') ? '■' : '🎥'}</span><span className="cl">{kindOf('video') ? `Stop ${fmt(secs)}` : 'Video'}</span>
         </button>
-        <button type="button" className="cap-btn" onClick={() => void startCamera()} disabled={busy || recording}>◎<span className="lbl"> Camera</span></button>
-        <button type="button" className="cap-btn primary" onClick={() => void record(false)} disabled={busy || recording}>🎥<span className="lbl"> Record 8 s</span></button>
-        <button type="button" className="cap-btn" onClick={() => void record(true)} disabled={busy || recording}>🔊<span className="lbl"> Sound 8 s</span></button>
-        <button type="button" className="cap-btn" onClick={() => void photo()} disabled={busy || recording}>📷<span className="lbl"> Photo</span></button>
+        <button type="button" className={`cap-btn cap-sound${kindOf('audio') ? ' recording' : ''}`} onClick={() => void record(true)} disabled={busy || mode === 'recording-video'}
+          title={`Record a sound (tap again to stop, max ${MAX_S.audio} s)`}>
+          <span className="ci">{kindOf('audio') ? '■' : '🔊'}</span><span className="cl">{kindOf('audio') ? `Stop ${fmt(secs)}` : 'Sound'}</span>
+        </button>
+        <button type="button" className={`cap-btn cap-photo${mode === 'camera' && !draft ? ' ready' : ''}`} onClick={() => void photo()} disabled={busy || recording}
+          title={mode === 'camera' ? 'Take the photo' : 'Open the camera'}>
+          <span className="ci">📷</span><span className="cl">{mode === 'camera' && !draft ? 'Snap' : 'Photo'}</span>
+        </button>
         {canVibe && (
-          <button type="button" className="cap-btn" onClick={() => void vibration()} disabled={busy || recording || vibe > 0} title="Hold the phone on the machine for 8 s">
-            📳<span className="lbl">{vibe > 0 ? ` ${vibe}s` : ' Vibration'}</span>
+          <button type="button" className="cap-btn cap-vibe" onClick={() => void vibration()} disabled={busy || recording || vibe > 0} title="Hold the phone on the machine for 8 s">
+            <span className="ci">📳</span><span className="cl">{vibe > 0 ? `${vibe}s` : 'Vibration'}</span>
           </button>
         )}
-
       </div>
     </div>
   );

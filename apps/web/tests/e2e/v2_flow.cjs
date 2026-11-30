@@ -60,14 +60,13 @@ async function step(name, fn) {
     });
   }
 
-  await step('Live: 🎙 Talk live connects (fake mic + camera) and stops cleanly', async () => {
+  await step('Live: 🎙 (Live by default) connects (fake mic + camera) and stops cleanly', async () => {
     await w.click('.top2-nav button:has-text("Home")');
     await w.click('.home2-live');
-    await w.waitForSelector('.live-btn.on', { timeout: 15000 });
-    await w.waitForFunction(() => !/connecting|error/.test(document.querySelector('.live-btn')?.textContent || ''), null, { timeout: 15000 });
+    await w.waitForSelector('.sess-bar .tb-btn.mic.live-live, .sess-bar .tb-btn.mic.live-speaking', { timeout: 20000 });
     await shot(w, 'v2_live_01_connected');
-    await w.click('.live-btn.on');
-    await w.waitForSelector('.live-btn:not(.on)', { timeout: 10000 });
+    await w.click('.sess-bar .tb-btn.mic');
+    await w.waitForSelector('.sess-bar .tb-btn.mic:not([class*="live-"])', { timeout: 10000 });
   });
 
   await step('D5: open invoice demo → sample invoices', async () => {

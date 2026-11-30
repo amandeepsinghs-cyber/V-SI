@@ -90,3 +90,17 @@ def test_reports_do_not_invent_sop_lines() -> None:
     rep = reports.build_report(reports.ReportIn(demoId="all"))
     verified = {ln["lineId"] for s in v2.kb()["sops"].values() if s.get("reviewStatus") == "verified" for ln in s["lines"]}
     assert all(c["lineId"] in verified for row in rep["requests"] for c in row["citations"])
+
+
+def test_transcribe_returns_question_in_original_script(monkeypatch) -> None:
+    monkeypatch.setattr(genai, "generate_json", lambda *a, **k: {"transcript": " ਕੀ ਇਹ ਆਵਾਜ਼ ਠੀਕ ਹੈ? ", "language": "Punjabi"})
+    o = client.post("/api/v2/transcribe", json={"audio": {"mimeType": "audio/wav", "data": "AAAA"}}).json()
+    assert o == {"transcript": "ਕੀ ਇਹ ਆਵਾਜ਼ ਠੀਕ ਹੈ?", "language": "Punjabi"}
+
+
+def test_demo_cards_offer_light_thumbnails() -> None:
+    demos = client.get("/api/v2/demos").json()["demos"]
+    thumbs = [s["thumbUrl"] for d in demos for s in d["samples"] if s.get("thumbUrl")]
+    assert thumbs, "no thumbnails offered"
+    r = client.get(thumbs[0])
+    assert r.status_code == 200 and len(r.content) < 150_000
