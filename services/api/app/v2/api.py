@@ -637,8 +637,10 @@ async def admin_reset(request: Request) -> dict:
         raise HTTPException(403, "admin code required")
     _ensure_store()
     n = STORE.clear()
+    fixes = STORE.clear_docs("drona")      # written-back past fixes (the curated register is untouched)
+    reps = STORE.clear_docs("reports")
     _publish({"type": "hello", "requests": []})
-    return {"cleared": n}
+    return {"cleared": n, "writtenBackFixesCleared": fixes, "reportsCleared": reps}
 
 
 @router.get("/analyze/details/{did}")

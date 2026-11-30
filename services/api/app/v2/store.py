@@ -112,6 +112,21 @@ class Store:
         self.data.clear()
         return n
 
+    def clear_docs(self, collection: str) -> int:
+        """Delete every document of a collection (demo reset of written-back past fixes / reports)."""
+        n = len(self.docs.get(collection, {}))
+        if self._db is not None:
+            try:
+                n = 0
+                for doc in self._db.collection(collection).stream():
+                    doc.reference.delete()
+                    n += 1
+            except Exception as e:  # noqa: BLE001
+                log.warning("store: firestore %s clear failed (%s)", collection, e)
+        self.docs[collection] = {}
+        self._docs_read[collection] = 0
+        return n
+
     def get(self, rid: str) -> dict | None:
         return self.data.get(rid)
 
