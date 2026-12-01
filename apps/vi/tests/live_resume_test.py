@@ -31,7 +31,7 @@ def ok(name: str, cond: bool, info: str = "") -> None:
 
 async def recv_until(ws, want: set[str], timeout: float = 40.0) -> tuple[dict | None, dict]:
     """Read messages until one of type in `want`; returns (that message, side info: handle, statuses, model text)."""
-    info = {"handle": None, "statuses": [], "model": ""}
+    info = {"handle": None, "statuses": [], "model": "", "shows": []}
     end = time.time() + timeout
     while time.time() < end:
         try:
@@ -43,6 +43,8 @@ async def recv_until(ws, want: set[str], timeout: float = 40.0) -> tuple[dict | 
         m = json.loads(raw)
         if m.get("type") == "resume_handle":
             info["handle"] = m["handle"]
+        elif m.get("type") == "show":
+            info["shows"].append(m.get("show") or {})
         elif m.get("type") == "status":
             info["statuses"].append(m["status"])
         elif m.get("type") == "transcript" and m.get("role") == "model":
@@ -120,11 +122,24 @@ async def case_c() -> None:
         await ws.send(json.dumps({"type": "end"}))
 
 
+async def case_d() -> None:
+    """merge.md S4: asking to see the SOP / the machine opens it on screen (show event) while Vi keeps talking."""
+    async with websockets.connect(f"{WS}?demoId=D1&ui=vi&greet=0", additional_headers=HDR, max_size=None) as ws:
+        await recv_until(ws, {"ready"})
+        info = await ask(ws, "Mujhe is conveyor ka SOP screen pe dikhao.")
+        shows = info["shows"]
+        ok("d: 'show me the SOP' → SOP opens on screen", any(x.get("what") == "sop" and x.get("sopId") == "VSI-CONV-SOP-01" for x in shows), f"{shows} | {info['model']}")
+        info2 = await ask(ws, "Ab machine ka diagram dikhao.")
+        ok("d: 'show me the machine' → machine card opens", any(x.get("what") == "machine" and x.get("assetId") == "CV-12" for x in info2["shows"]), f"{info2['shows']} | {info2['model']}")
+        ok("d: Vi keeps talking while showing", len(info2["model"].strip()) > 3, info2["model"])
+        await ws.send(json.dumps({"type": "end"}))
+
+
 async def main() -> int:
-    cases = sys.argv[1:] or ["a", "b", "c"]
+    cases = sys.argv[1:] or ["a", "b", "c", "d"]
     for c in cases:
         try:
-            await {"a": case_a, "b": case_b, "c": case_c}[c]()
+            await {"a": case_a, "b": case_b, "c": case_c, "d": case_d}[c]()
         except Exception as e:  # noqa: BLE001
             ok(f"{c}: ran without error", False, repr(e))
     print("RESULT", f"FAILED {len(fails)}: {', '.join(fails)}" if fails else "ALL PASS")

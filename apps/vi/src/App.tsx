@@ -630,6 +630,7 @@ export const App: React.FC = () => {
           refreshUserScopedData(liveSidRef.current).catch(() => undefined);
         },
         onChecking: () => setLiveCaption('Vi is looking through the camera…'),
+        onShow: (show) => window.dispatchEvent(new CustomEvent('vi-show', { detail: show })), // S4: MobileApp opens the sheet
         onFinding: (finding) => {
           setLiveCaption('');
           api

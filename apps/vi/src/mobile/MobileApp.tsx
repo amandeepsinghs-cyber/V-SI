@@ -407,6 +407,15 @@ export const MobileApp: React.FC<Props> = ({
       if (a.type === 'open' && a.url) window.open(a.url, '_blank');
     };
     window.addEventListener('vi-demo', onDemo);
+    // merge.md S4: Vi opens the SOP / machine card / past fixes while it keeps talking (sheets sit above Live mode)
+    const onShow = (ev: Event) => {
+      const sh = (ev as CustomEvent<{ what: string; sopId?: string; n?: number | null; assetId?: string }>).detail;
+      if (!sh) return;
+      if (sh.what === 'sop' && sh.sopId) setSopOpen({ sopId: sh.sopId, n: sh.n ?? undefined });
+      else if (sh.what === 'machine' && sh.assetId) setMachineOpen({ assetId: sh.assetId });
+      else if (sh.what === 'past_fixes') { setLiveModeOpen(false); setDrawerView('library'); }
+    };
+    window.addEventListener('vi-show', onShow);
     const onVoice = (ev: Event) => {
       const transcript = (ev as CustomEvent<string>).detail;
       if (transcript) handleSend(transcript);
@@ -436,6 +445,7 @@ export const MobileApp: React.FC<Props> = ({
     return () => {
       window.removeEventListener('saathi-android-nav', onNav);
       window.removeEventListener('vi-demo', onDemo);
+      window.removeEventListener('vi-show', onShow);
       window.removeEventListener('saathi-voice-transcript', onVoice);
       window.removeEventListener('saathi-voice-audio', onVoiceAudio);
     };

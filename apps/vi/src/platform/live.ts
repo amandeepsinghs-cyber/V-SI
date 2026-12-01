@@ -45,6 +45,8 @@ export async function startLive(opts: {
   onChecking?: () => void;
   /** Result of a Live camera check: shown as a full answer card. */
   onFinding?: (finding: any) => void;
+  /** merge.md S4: Vi asks the app to open the SOP / machine card / past fixes on screen. */
+  onShow?: (show: { what: 'sop' | 'machine' | 'past_fixes'; sopId?: string; n?: number | null; assetId?: string }) => void;
 }): Promise<LiveHandle> {
   const code = ''; // no access code in the Vi front end (Google sign-in only)
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -155,6 +157,7 @@ export async function startLive(opts: {
     else if (m.type === 'report' && m.report) opts.onReport?.(m.report);
     else if (m.type === 'checking') opts.onChecking?.();
     else if (m.type === 'finding' && m.finding) opts.onFinding?.(m.finding);
+    else if (m.type === 'show' && (m as any).show) opts.onShow?.((m as any).show);
     else if (m.type === 'interrupted') {
       flush();
       opts.onTurnEnd();

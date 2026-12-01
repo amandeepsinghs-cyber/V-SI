@@ -84,6 +84,8 @@ def system_instruction(demo_id: str | None) -> str:
         "open the camera (or send a photo) so you can check; never guess its location, size or appearance. "
         "Ground every instruction in the verified SOP lines below and mention the line number (e.g. 'SOP line 12'); never invent "
         "SOP clauses, part numbers or approvals. "
+        "SHOW ON SCREEN: when the worker asks to see / show / open the SOP, the machine or diagram, or past fixes, call show_on_screen "
+        "and keep talking. "
         f"REQUESTS BY VOICE: requests from this worker go to {approver}. When the worker asks to raise / send / report something, first say "
         "in one sentence what you will send (title, priority) and to whom, and ask 'Bhej doon?' / 'Shall I send it?'. Call create_request ONLY after "
         "they clearly confirm (haan / yes / bhej do). After it returns, tell them the request id and that it is waiting with the approver. "
@@ -149,6 +151,15 @@ def _tools():
                 "type": types.Schema(type="STRING", enum=["shift", "wcr", "incident"],
                                      description="shift report (default), wcr = work completion report for a finished/approved job, incident = hazard/incident report")})),
         types.FunctionDeclaration(
+            name="show_on_screen",
+            description="Open something on the worker's screen while you keep talking (merge.md S4): the safety-verified SOP "
+                        "(optionally at a line), the machine card with its diagram, or the past-fix library. Use when they ask to "
+                        "see / show / open the SOP, the machine, the diagram or past fixes.",
+            parameters=types.Schema(type="OBJECT", properties={
+                "what": types.Schema(type="STRING", enum=["sop", "machine", "past_fixes"]),
+                "sop_line_number": types.Schema(type="INTEGER", description="Optional SOP line number to open at")},
+                required=["what"])),
+        types.FunctionDeclaration(
             name="get_request_status",
             description="Current status of the requests this worker raised in this session (latest first).",
             parameters=types.Schema(type="OBJECT", properties={})),
@@ -195,6 +206,23 @@ def search_knowledge(query: str, demo_id: str | None) -> dict:
 
 
 def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str, frame: bytes | None = None) -> dict:
+    if name == "show_on_screen":
+        k = v2.kb()
+        demo = next((d for d in k["demos"] if d["demoId"] == demo_id), None) or {}
+        what = str(args.get("what") or "sop")
+        if what == "sop":
+            sid = demo.get("sopId") or "VSI-HSE-SOP-01"
+            if (k["sops"].get(sid) or {}).get("reviewStatus") != "verified":
+                return {"error": "no safety-verified SOP for this work"}
+            n = args.get("sop_line_number")
+            return {"_show": {"what": "sop", "sopId": sid, "n": int(n) if n else None}, "shown": f"{sid} is open on the screen",
+                    "say": "Tell the worker in a few words that the SOP is open on their screen, then continue."}
+        if what == "machine":
+            if not demo.get("assetId"):
+                return {"error": "no machine for this work; offer the SOP instead"}
+            return {"_show": {"what": "machine", "assetId": demo["assetId"]}, "shown": f"machine card {demo['assetId']} is open",
+                    "say": "Tell the worker the machine card and diagram are open on their screen."}
+        return {"_show": {"what": "past_fixes"}, "shown": "past-fix library is open", "say": "Tell the worker the past fixes are open on their screen."}
     if name == "check_scene":
         if not frame:
             return {"error": "camera is off or no frame yet — ask the worker to turn the camera on and point it at the machine/area"}
@@ -349,6 +377,9 @@ async def live_ws(ws: WebSocket) -> None:
                             report = result.pop("_report", None)
                             if report:
                                 await ws.send_text(json.dumps({"type": "report", "report": report}, default=str))
+                            show = result.pop("_show", None)
+                            if show:
+                                await ws.send_text(json.dumps({"type": "show", "show": show}))
                             finding = result.pop("_finding", None)
                             if finding:
                                 await ws.send_text(json.dumps({"type": "finding", "finding": finding}, default=str))
