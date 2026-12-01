@@ -72,7 +72,9 @@ def system_instruction(demo_id: str | None) -> str:
         "LANGUAGE RULE: always answer in the language and script style the worker just used — Hinglish (Hindi words in Latin script) gets a Hinglish answer, Hindi gets Hindi, Punjabi gets Punjabi, Odia gets Odia, Marwari/Mewari get the same dialect (or simple Hindi), English gets English; you understand every Indian language and dialect; never switch to English unless they do. Use at most two short sentences per turn, "
         "calm and clear. You may see camera frames: describe only what is actually visible; if unsure, ask for a closer or steadier view. "
         "Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter unsupported ground; when there is danger, "
-        "say stop first. Ground every instruction in the verified SOP lines below and mention the line number (e.g. 'SOP line 12'); never invent "
+        "say stop first. If a hazard or fault is reported in words while the camera is off, give the safety-first line and ask them to "
+        "open the camera (or send a photo) so you can check; never guess its location, size or appearance. "
+        "Ground every instruction in the verified SOP lines below and mention the line number (e.g. 'SOP line 12'); never invent "
         "SOP clauses, part numbers or approvals. "
         f"REQUESTS BY VOICE: requests from this worker go to {approver}. When the worker asks to raise / send / report something, first say "
         "in one sentence what you will send (title, priority) and to whom, and ask 'Bhej doon?' / 'Shall I send it?'. Call create_request ONLY after "
@@ -223,6 +225,23 @@ def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str
     return {"error": f"unknown tool {name}"}
 
 
+def live_config(types, demo_id: str, ui: str | None, handle: str | None):
+    """Live session config. P1 (merge.md): session resumption + context-window compression so a session survives a
+    server GoAway or a network drop and long conversations are not cut at the context limit."""
+    speech = types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE))) if VOICE else None
+    return types.LiveConnectConfig(
+        response_modalities=["AUDIO"], system_instruction=system_instruction(demo_id) + (VI_UI_NOTE if ui == "vi" else ""),
+        input_audio_transcription=types.AudioTranscriptionConfig(), output_audio_transcription=types.AudioTranscriptionConfig(),
+        speech_config=speech, tools=_tools(),
+        session_resumption=types.SessionResumptionConfig(handle=handle),
+        context_window_compression=types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow()))
+
+
+TEST_HOOKS = os.environ.get("VSI_LIVE_TEST_HOOKS") == "1"  # e2e only: lets a test force a drop (never set on Cloud Run)
+MAX_RECONNECTS = 4
+_BROWSER_CLOSED = object()
+
+
 @router.websocket("/ws")
 async def live_ws(ws: WebSocket) -> None:
     await ws.accept()
@@ -234,128 +253,190 @@ async def live_ws(ws: WebSocket) -> None:
     from google.genai import types  # type: ignore
 
     demo_id = ws.query_params.get("demoId") or "OPEN"
-    speech = types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE))) if VOICE else None
-    cfg = types.LiveConnectConfig(response_modalities=["AUDIO"], system_instruction=system_instruction(demo_id) + (VI_UI_NOTE if ws.query_params.get("ui") == "vi" else ""),
-                                  input_audio_transcription=types.AudioTranscriptionConfig(),
-                                  output_audio_transcription=types.AudioTranscriptionConfig(), speech_config=speech, tools=_tools())
+    ui = ws.query_params.get("ui")
+    resume_handle = ws.query_params.get("resume") or None  # the browser reconnects after a network drop (P1)
+    state: dict = {"handle": resume_handle, "camera": None}
     mine: list[str] = []   # request ids raised by voice in this session
     heard = {"text": ""}   # running worker transcript (evidence for voice requests)
     latest: dict = {"frame": None}  # last camera frame (for check_scene)
     started = time.time()
-    try:
-        async with _client().aio.live.connect(model=LIVE_MODEL, config=cfg) as session:
-            await ws.send_text(json.dumps({"type": "ready", "model": LIVE_MODEL, "region": LIVE_REGION, "voice": VOICE or "default",
-                                           "connectMs": int((time.time() - started) * 1000)}))
-            if ws.query_params.get("greet", "1") != "0":  # D28: Vi introduces itself as soon as the session opens
-                await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
-                    "[session start] Greet the worker now in one or two short, warm sentences: \"Hello, I am Vi, your Vedanta Intelligence "
-                    "Agent. Please tell me how I can help.\" Add that they can speak in any language. Then wait for them."))]),
-                    turn_complete=True)
+    inbound: asyncio.Queue = asyncio.Queue()
 
-            async def upstream() -> None:
-                while True:
-                    msg = await ws.receive()
-                    if msg.get("type") == "websocket.disconnect":
-                        return
-                    if msg.get("bytes"):
-                        await session.send_realtime_input(audio=types.Blob(data=msg["bytes"], mime_type="audio/pcm;rate=16000"))
-                    elif msg.get("text"):
-                        m = json.loads(msg["text"])
-                        if m.get("type") == "frame" and m.get("data"):
-                            latest["frame"] = base64.b64decode(m["data"])
-                            await session.send_realtime_input(video=types.Blob(data=latest["frame"], mime_type="image/jpeg"))
-                        elif m.get("type") == "text" and m.get("text"):
-                            await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=m["text"])]),
-                                                              turn_complete=True)
-                        elif m.get("type") == "end":
-                            return
-                    if time.time() - started > MAX_S:
-                        await ws.send_text(json.dumps({"type": "error", "message": f"session limit {MAX_S}s reached"}))
-                        return
-
-            async def downstream() -> None:
-                while True:
-                    async for m in session.receive():
-                        if m.tool_call:
-                            responses = []
-                            for fc in m.tool_call.function_calls or []:
-                                if fc.name == "check_scene":
-                                    await ws.send_text(json.dumps({"type": "checking"}))
-                                try:
-                                    result = await asyncio.to_thread(handle_tool, fc.name, dict(fc.args or {}), demo_id, mine, heard["text"], latest["frame"])
-                                except Exception as e:  # noqa: BLE001  tool failure must not end the conversation
-                                    result = {"error": f"{fc.name} failed: {str(e)[:160]}"}
-                                report = result.pop("_report", None)
-                                if report:
-                                    await ws.send_text(json.dumps({"type": "report", "report": report}, default=str))
-                                finding = result.pop("_finding", None)
-                                if finding:
-                                    await ws.send_text(json.dumps({"type": "finding", "finding": finding}, default=str))
-                                responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response=result))
-                                await ws.send_text(json.dumps({"type": "tool", "name": fc.name, "result": result}, default=str))
-                                if fc.name == "create_request" and result.get("requestId"):
-                                    await ws.send_text(json.dumps({"type": "request", "request": v2.STORE.get(result["requestId"])}))
-                            await session.send_tool_response(function_responses=responses)
-                            continue
-                        sc = m.server_content
-                        if not sc:
-                            continue
-                        if sc.input_transcription and sc.input_transcription.text:
-                            heard["text"] = (heard["text"] + sc.input_transcription.text)[-1500:]
-                        if sc.model_turn:
-                            for p in sc.model_turn.parts or []:
-                                if p.inline_data and p.inline_data.data:
-                                    await ws.send_bytes(p.inline_data.data)
-                        if sc.input_transcription and sc.input_transcription.text:
-                            await ws.send_text(json.dumps({"type": "transcript", "role": "user", "text": sc.input_transcription.text}))
-                        if sc.output_transcription and sc.output_transcription.text:
-                            await ws.send_text(json.dumps({"type": "transcript", "role": "model", "text": sc.output_transcription.text}))
-                        if sc.interrupted:
-                            await ws.send_text(json.dumps({"type": "interrupted"}))
-                        if sc.turn_complete:
-                            await ws.send_text(json.dumps({"type": "turn_complete"}))
-
-            async def announcer() -> None:
-                """Status changes of this session's requests (from any instance, via Firestore listener) are spoken back."""
-                q: asyncio.Queue = asyncio.Queue()
-                v2._SUBSCRIBERS.append(q)
-                last: dict[str, str] = {}
-                try:
-                    while True:
-                        ev = await q.get()
-                        rec = ev.get("request") or {}
-                        rid = rec.get("requestId")
-                        if rid not in mine or rec.get("status") in (None, "pending_approval") or last.get(rid) == rec.get("status"):
-                            continue
-                        last[rid] = rec["status"]
-                        label = {"approved": "approved", "rejected": "rejected", "next_step": f"approved; next step: {rec.get('doneLabel')}"}.get(
-                            rec["status"], rec["status"])
-                        by = (rec.get("timeline") or [{}])[-1].get("by", "")
-                        await ws.send_text(json.dumps({"type": "request", "request": rec}))
-                        await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(
-                            text=f"[system update] Request {rid} ('{rec.get('title')}') is now {label} (by {by}). Tell the worker in one sentence.")]),
-                            turn_complete=True)
-                finally:
-                    v2._SUBSCRIBERS.remove(q)
-
-            v2._ensure_store()
-            up, down, ann = asyncio.create_task(upstream()), asyncio.create_task(downstream()), asyncio.create_task(announcer())
-            done, pending = await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
-            ann.cancel()
-            for t in pending:
-                t.cancel()
-            for t in done:
-                if t.exception() and not isinstance(t.exception(), WebSocketDisconnect):
-                    raise t.exception()
-    except WebSocketDisconnect:
-        return
-    except Exception as e:  # noqa: BLE001
-        log.warning("live session error: %s", e)
+    async def browser_reader() -> None:
+        """The browser socket stays open while the Gemini side reconnects; its messages wait in a queue."""
         try:
-            await ws.send_text(json.dumps({"type": "error", "message": f"live session error: {str(e)[:200]}"}))
-        except Exception:  # noqa: BLE001
+            while True:
+                msg = await ws.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+                await inbound.put(msg)
+        except (WebSocketDisconnect, RuntimeError):
             pass
+        finally:
+            await inbound.put(_BROWSER_CLOSED)
+
+    async def run_session(session) -> str:
+        """One Gemini Live connection. Returns why it ended: browser_closed | ended | limit | go_away | test_drop."""
+        async def upstream() -> str:
+            while True:
+                msg = await inbound.get()
+                if msg is _BROWSER_CLOSED:
+                    return "browser_closed"
+                if msg.get("bytes"):
+                    await session.send_realtime_input(audio=types.Blob(data=msg["bytes"], mime_type="audio/pcm;rate=16000"))
+                elif msg.get("text"):
+                    m = json.loads(msg["text"])
+                    if m.get("type") == "frame" and m.get("data"):
+                        latest["frame"] = base64.b64decode(m["data"])
+                        await session.send_realtime_input(video=types.Blob(data=latest["frame"], mime_type="image/jpeg"))
+                    elif m.get("type") == "text" and m.get("text"):
+                        await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=m["text"])]),
+                                                          turn_complete=True)
+                    elif m.get("type") == "camera":  # P2 (merge.md): tell the model the camera went on or off
+                        on = bool(m.get("on"))
+                        if state["camera"] != on:
+                            state["camera"] = on
+                            if not on:
+                                latest["frame"] = None  # check_scene must not judge an old frame
+                            note = ("[camera on] The worker opened the camera; you now receive live frames. Describe only what you actually see."
+                                    if on else "[camera off] The worker closed the camera; you cannot see anything now. If they ask you to look, "
+                                    "ask them to tap the camera button and point it at the machine or area.")
+                            await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=note)]), turn_complete=False)
+                    elif m.get("type") == "end":
+                        return "ended"
+                    elif TEST_HOOKS and m.get("type") == "_test_drop":
+                        return "test_drop"  # simulates a Gemini-side drop: reconnect with the resumption handle
+                    elif TEST_HOOKS and m.get("type") == "_test_close_ws":
+                        await ws.close(code=4000)  # simulates the phone losing its connection
+                        return "browser_closed"
+                if time.time() - started > MAX_S:
+                    await ws.send_text(json.dumps({"type": "error", "message": f"session limit {MAX_S}s reached"}))
+                    return "limit"
+
+        async def downstream() -> str:
+            while True:
+                async for m in session.receive():
+                    sru = getattr(m, "session_resumption_update", None)
+                    if sru is not None and getattr(sru, "resumable", False) and getattr(sru, "new_handle", None):
+                        state["handle"] = sru.new_handle
+                        await ws.send_text(json.dumps({"type": "resume_handle", "handle": sru.new_handle}))
+                    if getattr(m, "go_away", None) is not None:
+                        return "go_away"
+                    if m.tool_call:
+                        responses = []
+                        for fc in m.tool_call.function_calls or []:
+                            if fc.name == "check_scene":
+                                await ws.send_text(json.dumps({"type": "checking"}))
+                            try:
+                                result = await asyncio.to_thread(handle_tool, fc.name, dict(fc.args or {}), demo_id, mine, heard["text"], latest["frame"])
+                            except Exception as e:  # noqa: BLE001  tool failure must not end the conversation
+                                result = {"error": f"{fc.name} failed: {str(e)[:160]}"}
+                            report = result.pop("_report", None)
+                            if report:
+                                await ws.send_text(json.dumps({"type": "report", "report": report}, default=str))
+                            finding = result.pop("_finding", None)
+                            if finding:
+                                await ws.send_text(json.dumps({"type": "finding", "finding": finding}, default=str))
+                            responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response=result))
+                            await ws.send_text(json.dumps({"type": "tool", "name": fc.name, "result": result}, default=str))
+                            if fc.name == "create_request" and result.get("requestId"):
+                                await ws.send_text(json.dumps({"type": "request", "request": v2.STORE.get(result["requestId"])}))
+                        await session.send_tool_response(function_responses=responses)
+                        continue
+                    sc = m.server_content
+                    if not sc:
+                        continue
+                    if sc.input_transcription and sc.input_transcription.text:
+                        heard["text"] = (heard["text"] + sc.input_transcription.text)[-1500:]
+                    if sc.model_turn:
+                        for p in sc.model_turn.parts or []:
+                            if p.inline_data and p.inline_data.data:
+                                await ws.send_bytes(p.inline_data.data)
+                    if sc.input_transcription and sc.input_transcription.text:
+                        await ws.send_text(json.dumps({"type": "transcript", "role": "user", "text": sc.input_transcription.text}))
+                    if sc.output_transcription and sc.output_transcription.text:
+                        await ws.send_text(json.dumps({"type": "transcript", "role": "model", "text": sc.output_transcription.text}))
+                    if sc.interrupted:
+                        await ws.send_text(json.dumps({"type": "interrupted"}))
+                    if sc.turn_complete:
+                        await ws.send_text(json.dumps({"type": "turn_complete"}))
+
+        async def announcer() -> None:
+            """Status changes of this session's requests (from any instance, via Firestore listener) are spoken back."""
+            q: asyncio.Queue = asyncio.Queue()
+            v2._SUBSCRIBERS.append(q)
+            last: dict[str, str] = {}
+            try:
+                while True:
+                    ev = await q.get()
+                    rec = ev.get("request") or {}
+                    rid = rec.get("requestId")
+                    if rid not in mine or rec.get("status") in (None, "pending_approval") or last.get(rid) == rec.get("status"):
+                        continue
+                    last[rid] = rec["status"]
+                    label = {"approved": "approved", "rejected": "rejected", "next_step": f"approved; next step: {rec.get('doneLabel')}"}.get(
+                        rec["status"], rec["status"])
+                    by = (rec.get("timeline") or [{}])[-1].get("by", "")
+                    await ws.send_text(json.dumps({"type": "request", "request": rec}))
+                    await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(
+                        text=f"[system update] Request {rid} ('{rec.get('title')}') is now {label} (by {by}). Tell the worker in one sentence.")]),
+                        turn_complete=True)
+            finally:
+                v2._SUBSCRIBERS.remove(q)
+
+        v2._ensure_store()
+        up, down, ann = asyncio.create_task(upstream()), asyncio.create_task(downstream()), asyncio.create_task(announcer())
+        done, pending = await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
+        ann.cancel()
+        for t in pending:
+            t.cancel()
+        for t in done:
+            if t.exception():
+                raise t.exception()
+            return t.result()
+        return "ended"
+
+    reader = asyncio.create_task(browser_reader())
+    failures = 0
+    ever_connected = False
+    try:
+        while True:
+            if ever_connected:
+                await ws.send_text(json.dumps({"type": "status", "status": "reconnecting"}))
+            try:
+                async with _client().aio.live.connect(model=LIVE_MODEL, config=live_config(types, demo_id, ui, state["handle"])) as session:
+                    failures = 0
+                    if not ever_connected:
+                        await ws.send_text(json.dumps({"type": "ready", "model": LIVE_MODEL, "region": LIVE_REGION, "voice": VOICE or "default",
+                                                       "connectMs": int((time.time() - started) * 1000), "resumed": bool(resume_handle)}))
+                        if not resume_handle and ws.query_params.get("greet", "1") != "0":  # D28: Vi introduces itself once
+                            await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
+                                "[session start] Greet the worker now in one or two short, warm sentences: \"Hello, I am Vi, your Vedanta Intelligence "
+                                "Agent. Please tell me how I can help.\" Add that they can speak in any language. Then wait for them."))]),
+                                turn_complete=True)
+                    else:
+                        await ws.send_text(json.dumps({"type": "status", "status": "resumed"}))
+                    ever_connected = True
+                    reason = await run_session(session)
+                if reason in ("browser_closed", "ended", "limit"):
+                    return
+                log.info("live session %s: reconnecting with %s", reason, "handle" if state["handle"] else "a fresh session")
+            except WebSocketDisconnect:
+                return
+            except Exception as e:  # noqa: BLE001
+                failures += 1
+                log.warning("live session error #%d: %s", failures, e)
+                if failures >= MAX_RECONNECTS:
+                    try:
+                        await ws.send_text(json.dumps({"type": "error", "message": f"live session error: {str(e)[:200]}"}))
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return
+                if not ever_connected and failures >= 2:
+                    state["handle"] = None  # a stale handle from the browser: start fresh
+                await asyncio.sleep(min(0.5 * 2 ** failures, 4))
     finally:
+        reader.cancel()
         try:
             await ws.send_text(json.dumps({"type": "closed", "seconds": round(time.time() - started, 1)}))
             await ws.close()

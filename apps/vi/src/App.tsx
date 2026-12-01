@@ -574,6 +574,14 @@ export const App: React.FC = () => {
         demoId: user.demo_id || 'OPEN',
         grabFrame: () => cameraBus.grab?.() ?? null, // Live sees the camera only while the camera screen is open
         onState: (st, info) => {
+          if (st === 'connecting' && info === 'reconnecting') {
+            setLiveCaption('Connection dropped. Reconnecting to Vi…'); // merge.md P1: the conversation is kept
+            return;
+          }
+          if (st === 'live' && info === 'resumed') {
+            setLiveCaption('');
+            setSignalBanner('Live voice reconnected. Vi still remembers the conversation; carry on.');
+          }
           if (st === 'live' || st === 'speaking') {
             if (!wasLive) setLiveCaption('');
             wasLive = true;

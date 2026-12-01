@@ -1,4 +1,5 @@
 /** Gemini 3.8 Live client: mic (PCM16 16 kHz) + camera frames (1 fps) up, model audio (PCM16 24 kHz) + transcripts down. */
+import { createEchoGate } from './echoGate';
 
 const WORKLET = `
 class Pcm16 extends AudioWorkletProcessor {
@@ -31,6 +32,7 @@ export interface LiveHandle {
 export async function startLive(opts: {
   demoId: string;
   grabFrame: () => string | null;
+  /** info: 'reconnecting' / 'resumed' while Live recovers from a dropped connection (merge.md P1). */
   onState: (s: 'connecting' | 'live' | 'speaking' | 'closed' | 'error', info?: string) => void;
   /** Running transcript of the current turn (what the worker said / what Vi is saying). */
   onTranscript: (role: 'user' | 'model', text: string) => void;
@@ -46,8 +48,14 @@ export async function startLive(opts: {
 }): Promise<LiveHandle> {
   const code = ''; // no access code in the Vi front end (Google sign-in only)
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/api/v2/live/ws?demoId=${encodeURIComponent(opts.demoId)}&ui=vi&code=${encodeURIComponent(code)}`);
+  const url = (resume?: string | null, reconnect = false) =>
+    `${proto}://${location.host}/api/v2/live/ws?demoId=${encodeURIComponent(opts.demoId)}&ui=vi&code=${encodeURIComponent(code)}` +
+    (resume ? `&resume=${encodeURIComponent(resume)}` : '') + (reconnect ? '&greet=0' : '');
+  let ws = new WebSocket(url());
   ws.binaryType = 'arraybuffer';
+  let resumeHandle: string | null = null; // P1: the server's session-resumption handle (sent as it changes)
+  let reconnects = 0;
+  const MAX_RECONNECTS = 3;
   opts.onState('connecting');
   // Attach failure handlers immediately: a fast refusal (IAP 403, network) during mic setup must not be lost (it hung on
   // "Connecting…" forever). The real handlers below take over once setup is done.
@@ -70,7 +78,12 @@ export async function startLive(opts: {
   const node = new AudioWorkletNode(inCtx, 'pcm16');
   src.connect(node);
   let micMuted = false;
-  node.port.onmessage = (e) => !micMuted && ws.readyState === WebSocket.OPEN && ws.send(e.data as ArrayBuffer);
+  const echoGate = createEchoGate(); // P3 (merge.md): the phone speaker must not cut Vi off
+  node.port.onmessage = (e) => {
+    if (micMuted || ws.readyState !== WebSocket.OPEN) return;
+    if (!echoGate(new Int16Array(e.data as ArrayBuffer), playing.length > 0)) return;
+    ws.send(e.data as ArrayBuffer);
+  };
   let ready = false;
   const queue: string[] = [];
 
@@ -106,20 +119,36 @@ export async function startLive(opts: {
     playAt = 0;
   };
 
+  // P2 (merge.md): Vi is told when the camera goes on or off (frames only flow while the camera screen is open)
+  let cameraOn: boolean | null = null;
+  let noFrameTicks = 0;
   const frameTimer = window.setInterval(() => {
     const f = opts.grabFrame();
-    if (f && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'frame', data: f }));
+    if (ws.readyState !== WebSocket.OPEN || !ready) return;
+    if (f) {
+      noFrameTicks = 0;
+      if (cameraOn !== true) { cameraOn = true; ws.send(JSON.stringify({ type: 'camera', on: true })); }
+      ws.send(JSON.stringify({ type: 'frame', data: f }));
+    } else if (cameraOn === true && ++noFrameTicks >= 2) {
+      cameraOn = false; // closed for ~2 s (not a single missed frame)
+      ws.send(JSON.stringify({ type: 'camera', on: false }));
+    }
   }, 1000);
 
-  ws.onmessage = (e) => {
+  const onMessage = (e: MessageEvent) => {
     if (typeof e.data !== 'string') return play(e.data as ArrayBuffer);
-    const m = JSON.parse(e.data) as { type: string; role?: 'user' | 'model'; text?: string; message?: string; connectMs?: number; request?: any; finding?: any; report?: any };
+    const m = JSON.parse(e.data) as { type: string; role?: 'user' | 'model'; text?: string; message?: string; connectMs?: number; request?: any; finding?: any; report?: any; handle?: string; status?: string; resumed?: boolean };
     if (m.type === 'ready') {
+      const wasReady = ready;
       ready = true;
+      reconnects = 0;
       window.clearTimeout(connectTimer);
       queue.splice(0).forEach((t) => ws.send(JSON.stringify({ type: 'text', text: t })));
-      opts.onState('live', `${m.connectMs} ms`);
+      opts.onState('live', wasReady || m.resumed ? 'resumed' : `${m.connectMs} ms`);
     }
+    else if (m.type === 'resume_handle' && m.handle) resumeHandle = m.handle;
+    else if (m.type === 'status' && m.status === 'reconnecting') opts.onState('connecting', 'reconnecting');
+    else if (m.type === 'status' && m.status === 'resumed') opts.onState('live', 'resumed');
     else if (m.type === 'transcript' && m.text) opts.onTranscript(m.role === 'user' ? 'user' : 'model', m.text);
     else if (m.type === 'turn_complete') opts.onTurnEnd();
     else if (m.type === 'request' && m.request) opts.onRequest?.(m.request);
@@ -165,13 +194,36 @@ export async function startLive(opts: {
     opts.onTurnEnd();
     opts.onState('closed');
   };
-  ws.onclose = () => {
-    if (stopped) return;
-    if (!ready) return fail('could not connect'); // never connected: a failure, not a normal end
-    stop(); // the server ended the session (time limit, restart): release the mic and audio
+  const attach = (sock: WebSocket) => {
+    sock.binaryType = 'arraybuffer';
+    sock.onmessage = onMessage;
+    sock.onclose = () => {
+      if (stopped || sock !== ws) return;
+      if (!ready) return fail('could not connect'); // never connected: a failure, not a normal end
+      // P1: the phone lost its connection mid-conversation → reconnect with the resumption handle (no second greeting)
+      // (before the first handle arrives — about the first answer — it reconnects to a fresh session, still without a second greeting)
+      if (reconnects < MAX_RECONNECTS) {
+        reconnects += 1;
+        opts.onState('connecting', 'reconnecting');
+        flush();
+        window.setTimeout(() => {
+          if (stopped) return;
+          ws = new WebSocket(url(resumeHandle, true));
+          attach(ws);
+        }, 600 * reconnects);
+        return;
+      }
+      stop(); // the server ended the session (time limit, restart) or reconnecting failed: release the mic and audio
+    };
+    sock.onerror = () => {
+      if (sock !== ws) return;
+      if (!ready) fail('connection failed'); // after ready, onclose decides whether to reconnect
+    };
   };
-  ws.onerror = () => fail(ready ? 'connection lost' : 'connection failed');
+  attach(ws);
   if (earlyFail) setTimeout(() => fail(earlyFail!), 0); // refused while the mic was being set up
+  // e2e only (merge.md P1): lets a test ask the server to drop this socket; enabled by localStorage vi_test_hooks=1
+  if (localStorage.getItem('vi_test_hooks') === '1') (window as any).__viLiveTest = { send: (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o)) };
   const sendText = (text: string) => {
     if (stopped || !text.trim()) return;
     if (ready && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'text', text }));
