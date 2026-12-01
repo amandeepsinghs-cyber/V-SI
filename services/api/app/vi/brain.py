@@ -288,7 +288,8 @@ def ticket_from_request(rec: dict[str, Any]) -> dict[str, Any]:
             "report_html_url": "", "email_dispatched_to": "", "created_at": rec.get("createdAt") or "",
             "approver": rec.get("approver") or "", "decided_by": next((t.get("by") or "" for t in rec.get("timeline") or [] if t.get("status") in ("approved", "rejected")), ""),
             "closure": rec.get("closure"), "next": rec.get("next") or "",
-            "done_label": rec.get("doneLabel") or "", "demo_id": rec.get("demoId"), "timeline": rec.get("timeline") or []}
+            "done_label": rec.get("doneLabel") or "", "demo_id": rec.get("demoId"), "timeline": rec.get("timeline") or [],
+            "acknowledged_by": rec.get("acknowledgedBy") or "", "acknowledged_at": rec.get("acknowledgedAt") or ""}
 
 
 def tickets_for(user: dict[str, Any]) -> list[dict[str, Any]]:

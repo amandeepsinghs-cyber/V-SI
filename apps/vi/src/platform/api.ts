@@ -154,6 +154,10 @@ export const api = {
   saveLiveTurn: (session_id: string, user_text: string, assistant_text: string, report_id = '', finding: any = null) =>
     apiFetch<{ saved: boolean }>('/api/live/turn', { method: 'POST', body: JSON.stringify({ session_id, user_text, assistant_text, report_id, finding }) }),
 
+  /** merge.md P5: approver has seen an urgent request (timeline only; nothing is dispatched). */
+  acknowledgeTicket: (ticketId: string) =>
+    apiFetch<{ ticket: TicketRecord }>(`/api/tickets/${encodeURIComponent(ticketId)}/ack`, { method: 'POST', body: '{}' }),
+
   decideTicket: (ticketId: string, decision: 'approve' | 'reject', role = '') =>
     apiFetch<{ ticket: TicketRecord }>(`/api/tickets/${encodeURIComponent(ticketId)}/decision`, { method: 'POST', body: JSON.stringify({ decision, role }) }),
 

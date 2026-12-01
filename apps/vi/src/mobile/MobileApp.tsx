@@ -34,6 +34,7 @@ import { SopSheet, parseSource } from './SopSheet';
 import { MachineSheet, MisPanel, PastFixLibrary } from './OpsViews';
 import { GuideCard } from './GuideCard';
 import { FieldPackView, OfflineStrip, OutboxCards, type OfflineProps } from './OfflineViews';
+import { UrgentAlert } from './UrgentAlert';
 import { setSimulatedOffline } from '../platform/offline';
 import { DemoGuide, type DemoAction } from '../studio/DemoGuide';
 import { api } from '../platform/api';
@@ -718,6 +719,7 @@ export const MobileApp: React.FC<Props> = ({
       </div>
 
       <OfflineStrip o={offline} onOpenPack={() => { setDrawerView('offline'); setDrawerOpen(false); }} />
+      <UrgentAlert user={user} tickets={tickets} onOpen={() => { setDrawerView('tickets'); setDrawerOpen(false); }} />
 
       {/* Main Content Area */}
       <div className={`flex-1 overflow-y-auto px-4 flex flex-col relative z-10 ${drawerView === 'none' ? 'pb-24' : 'pb-4'}`}>

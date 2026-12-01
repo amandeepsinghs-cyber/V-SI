@@ -803,6 +803,19 @@ async def decide(rid: str, d: DecisionIn) -> dict:
     return rec
 
 
+def acknowledge(rid: str, by: str) -> dict:
+    """merge.md P5: the supervisor saw an urgent request. Recorded on the timeline; the status does not change
+    (approve / reject still decide it). Nothing is dispatched or sent anywhere."""
+    rec = STORE.get(rid)
+    if not rec:
+        raise HTTPException(404, "unknown request")
+    if not rec.get("acknowledgedBy"):
+        rec["acknowledgedBy"], rec["acknowledgedAt"] = by, _now()
+        rec["timeline"].append({"at": rec["acknowledgedAt"], "status": "acknowledged", "by": by, "note": "Seen by the supervisor (urgent alert)"})
+        _save(rec)
+    return rec
+
+
 class CloseIn(BaseModel):
     fix: str = Field(min_length=5, max_length=600)
     minutes: int | None = None

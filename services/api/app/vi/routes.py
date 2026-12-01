@@ -284,6 +284,17 @@ async def decide_ticket(ticket_id: str, body: DecisionBody, user: dict[str, Any]
     return {"ticket": brain.ticket_from_request(rec)}
 
 
+@router.post("/api/tickets/{ticket_id}/ack")
+async def ack_ticket(ticket_id: str, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """merge.md P5: an approver acknowledges an urgent request (recorded on the timeline; status unchanged; nothing dispatched)."""
+    if user["role"] == "ground_worker":
+        raise HTTPException(403, "Only an approver can acknowledge an urgent request")
+    brain.v2._ensure_store()
+    rec = brain.v2.acknowledge(ticket_id, f"{user['full_name']} · {user.get('job_title') or user['role']}")
+    await brain._trace(user, rec.get("viSessionId") or "approvals", "acknowledge_urgent", "Firestore · vsi-ops", 0, f"{ticket_id} acknowledged by {user['full_name']}")
+    return {"ticket": brain.ticket_from_request(rec)}
+
+
 class CloseBody(BaseModel):
     fix: str
     minutes: int | None = None
