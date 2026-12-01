@@ -53,6 +53,19 @@ resource "google_bigquery_table" "request_events" {
   ])
 }
 
+# Preview copy (deferred L5): the 0 % preview revision streams here (VSI_EVENTS_TABLE) so the live MIS view stays clean.
+resource "google_bigquery_table" "request_events_preview" {
+  dataset_id          = google_bigquery_dataset.layer["vsi_silver"].dataset_id
+  table_id            = "request_events_preview"
+  description         = "Preview copy of request_events (L5): the preview revision streams here so the live MIS stays clean."
+  deletion_protection = false
+  time_partitioning {
+    type  = "DAY"
+    field = "at"
+  }
+  schema = google_bigquery_table.request_events.schema
+}
+
 resource "google_bigquery_table" "approvals_kpi" {
   dataset_id          = google_bigquery_dataset.layer["vsi_gold"].dataset_id
   table_id            = "approvals_kpi"

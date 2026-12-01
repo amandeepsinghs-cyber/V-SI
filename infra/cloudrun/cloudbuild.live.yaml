@@ -1,0 +1,9 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.vsi", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]
+substitutions:
+  _IMAGE: asia-south1-docker.pkg.dev/v-si-516005/vsi/vsi:vi-live
+options:
+  machineType: E2_HIGHCPU_8
+timeout: 1800s

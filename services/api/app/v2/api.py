@@ -303,6 +303,15 @@ DETAIL_SCHEMA = (
 _DETAIL_POOL = ThreadPoolExecutor(16)
 _DETAILS: dict[str, tuple[float, object]] = {}
 
+
+def _retry_once(fn, *args):
+    """Second-phase detail call with one retry (deferred L6): a transient model error no longer drops the extra detail."""
+    try:
+        return fn(*args)
+    except Exception:  # noqa: BLE001
+        time.sleep(1.0)
+        return fn(*args)
+
 # PR.4: short answers are fast answers — caps keep generation time low without dropping any field the UI needs.
 SCHEMA_CAPS = (" LENGTH LIMITS: finding ≤ 30 words; seen and heard ≤ 3 items of ≤ 10 words each; steps ≤ 3 items of ≤ 14 words; "
                "action.title ≤ 12 words; action.question ≤ 14 words; spokenReply ≤ 2 short sentences; identifiedBy ≤ 3 items.")
@@ -510,7 +519,7 @@ def analyze_invoice(req: AnalyzeIn) -> dict:
         verdict = {"extracted": ex, "decision": "hold" if hold else "approve", "checks": checks, "finding": out.get("finding")}
         did = uuid.uuid4().hex[:12]
         _DETAILS[did] = (time.time(), _DETAIL_POOL.submit(
-            genai.generate_json, media_only + [{"text": doc_core + f"Verdict: {json.dumps(verdict, ensure_ascii=False)}\n\n" + DOC_DETAIL_SCHEMA}],
+            _retry_once, genai.generate_json, media_only + [{"text": doc_core + f"Verdict: {json.dumps(verdict, ensure_ascii=False)}\n\n" + DOC_DETAIL_SCHEMA}],
             DOC_SYSTEM, genai.ANALYZE_MODEL))
         out["detailsId"] = did
     STORE.log_timing({"at": _now(), "demo_id": "D5", "input": "sample-document" if req.sampleId else "live-capture", "model": genai.ANALYZE_MODEL,
@@ -647,7 +656,7 @@ def analyze_core(req: AnalyzeIn) -> dict:
         out.setdefault("findingEn", out.get("finding"))
         detail_parts = media_parts + [{"text": prompt_core + f"Verdict: {json.dumps(verdict, ensure_ascii=False)}\n\n" + DETAIL_SCHEMA}]
         did = uuid.uuid4().hex[:12]
-        _DETAILS[did] = (time.time(), _DETAIL_POOL.submit(genai.generate_json, detail_parts, SYSTEM, model))
+        _DETAILS[did] = (time.time(), _DETAIL_POOL.submit(_retry_once, genai.generate_json, detail_parts, SYSTEM, model))
         for old in [x for x, (t, _) in _DETAILS.items() if time.time() - t > 600]:
             _DETAILS.pop(old, None)
         out["detailsId"] = did
@@ -692,7 +701,7 @@ async def analyze_details(did: str) -> dict:
     if not item:
         raise HTTPException(404, "details expired or served by another instance")
     try:
-        d = await asyncio.wait_for(asyncio.wrap_future(item[1]), timeout=40)
+        d = await asyncio.wait_for(asyncio.wrap_future(item[1]), timeout=60)  # room for one retry (L6)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(503, f"details unavailable: {e}") from e
     k = kb()

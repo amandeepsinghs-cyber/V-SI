@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Post-deploy smoke check for the preview (I-40): catches "deployed but not what we meant" in ~20 s.
+# Post-deploy smoke check (I-40; VSI_TAG=preview | next | live, read-only): catches "deployed but not what we meant" in ~20 s.
 # Usage: VSI_URL=https://preview---vsi-ahumzlc6wa-el.a.run.app bash infra/cloudrun/smoke_preview.sh
 # Checks: the served front end is the one just built (asset hash), key pages and files load, every deck source PDF is
 # under the Cloud Run response limit, hero clips and the field pack are served, and the preview uses its own database.
@@ -34,12 +34,21 @@ for f in narrative_deck/sources/*.pdf; do
   if [ "$size" -ge 33554432 ]; then echo "FAIL $n is $((size/1048576)) MiB (over the Cloud Run limit)"; fail=1; continue; fi
   check "source PDF $n" 200 "/deck/sources/$n"
 done
-# 3) the preview revision uses its own Firestore database and durable state
+# 3) the right data stores for this revision: preview → its own Firestore + events table; next / live → the live ones; durable state
+TAG=${VSI_TAG:-preview}
 ENV=$(CLOUDSDK_METRICS_ENVIRONMENT=datacloud.jetski gcloud run services describe vsi --project v-si-516005 --region asia-south1 \
-  --format=json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);t=[x for x in d['status']['traffic'] if x.get('tag')=='preview'][0]['revisionName'];print(t)")
+  --format=json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin)['status']['traffic'];tag='$TAG';print([x for x in d if (x.get('percent')==100 if tag=='live' else x.get('tag')==tag)][0]['revisionName'])")
 REV_ENV=$(CLOUDSDK_METRICS_ENVIRONMENT=datacloud.jetski gcloud run revisions describe "$ENV" --project v-si-516005 --region asia-south1 \
   --format="value(spec.containers[0].env)" 2>/dev/null)
-if echo "$REV_ENV" | grep -q "vsi-ops-preview"; then echo "PASS preview uses Firestore vsi-ops-preview ($ENV)"; else echo "FAIL preview database not separated ($ENV)"; fail=1; fi
+if [ "$TAG" = "preview" ]; then
+  if echo "$REV_ENV" | grep -q "vsi-ops-preview"; then echo "PASS preview uses Firestore vsi-ops-preview ($ENV)"; else echo "FAIL preview database not separated ($ENV)"; fail=1; fi
+  if echo "$REV_ENV" | grep -q "request_events_preview"; then echo "PASS preview streams MIS events to request_events_preview"; else echo "FAIL preview MIS events not separated"; fail=1; fi
+else
+  if echo "$REV_ENV" | grep -q "'value': 'vsi-ops'}" && ! echo "$REV_ENV" | grep -q "preview"; then echo "PASS $TAG uses the live Firestore vsi-ops and live MIS events ($ENV)"; else echo "FAIL $TAG data stores are not the live ones ($ENV)"; fail=1; fi
+fi
 if echo "$REV_ENV" | grep -q "VSI_VI_STATE"; then echo "PASS durable state folder set"; else echo "FAIL VSI_VI_STATE not set"; fail=1; fi
+if echo "$REV_ENV" | grep -q "'value': 'vi'}"; then echo "PASS Vi front end (VSI_UI=vi)"; else echo "FAIL VSI_UI is not vi"; fail=1; fi
+check "architecture diagram (today)" 200 "/arch/today.svg"
+check "architecture API" 200 "/api/architecture"
 [ $fail = 0 ] && echo "SMOKE ALL PASS" || echo "SMOKE FAILED"
 exit $fail
