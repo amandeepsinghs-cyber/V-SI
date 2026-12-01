@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vi · Vedanta Intelligence — Executive narrative</title>
+<link rel="stylesheet" href="css/vsi_deck.css">
+</head>
+<body>
+<div id="deck">
+
+  <header class="topbar">
+    <div class="brand"><span class="vi-logo" aria-hidden="true">Vi</span> Vi · Vedanta Intelligence <small>· Executive briefing</small></div>
+    <nav class="chapters" aria-label="Chapters">
+      <button type="button" data-chapter="reality">Reality</button>
+      <button type="button" data-chapter="pain">Pain points</button>
+      <button type="button" data-chapter="need">The need</button>
+      <button type="button" data-chapter="solution">Solution</button>
+      <button type="button" class="live" data-chapter="live">Live demo</button>
+      <button type="button" data-chapter="arch">Architecture</button>
+      <button type="button" data-chapter="ask">Build &amp; ask</button>
+    </nav>
+    <div class="hud">
+      <span class="timer" id="timer">00:00 / 15:00</span>
+      <button type="button" class="hbtn" id="btn-notes" title="Speaker notes (S)">Notes · S</button>
+      <button type="button" class="hbtn" id="btn-full" title="Full screen (F)">Full screen</button>
+      <a class="hbtn primary" href="/" target="_blank" rel="noopener">Open app ↗</a>
+    </div>
+  </header>
+  <div class="progress"><i id="progress-fill"></i></div>
+
+  <main class="stage">
+
+    <!-- ═══ 1 · TITLE ═══ -->
+    <section class="slide hero active" id="s-title" data-chapter="title"
+      data-notes="(45 s) Thank you for the time. This is Vi, pronounced vee, Vedanta Intelligence. It introduces itself the same way to every worker: Hello, I am Vi, your Vedanta Intelligence Agent. Please tell me how I can help. In the next fifteen minutes I want to show you one thing: an AI agent that any worker on a Vedanta site can show a machine, a spill, or an invoice to, and speak to in their own language. It recognises what it sees, answers from Vedanta's own safety-verified SOPs and past fixes, and gets the work moving by raising the request for the supervisor to approve. We'll go reality, pain, need, solution, then I'll run it live, and close with the architecture and what we'd like to do next with you.">
+      <p class="kicker">Vedanta Group leadership · Executive briefing</p>
+      <div class="hero-mark"><span class="vi-logo xl" aria-hidden="true">Vi</span><h1>Vi — Vedanta Intelligence</h1></div>
+      <p class="tagline">Every worker can show it anything and speak to it in their own language. It recognises the machine, answers from safety-verified SOPs and past fixes, and gets the work done with the supervisor's approval.</p>
+      <div class="ai-line"></div>
+      <div class="chips3">
+        <div class="card soft"><h3>Show anything</h3><p>Photo, video, sound, document or the live camera.</p></div>
+        <div class="card soft"><h3>Speak any language</h3><p>Punjabi, Hindi, Odia, Marwari, English… and get the reply in the same language.</p></div>
+        <div class="card soft"><h3>Get it done</h3><p>Request raised by voice → supervisor approves live → shift report.</p></div>
+      </div>
+      <div class="agenda">
+        <span><b>1</b>Current reality</span><span><b>2</b>Pain points</span><span><b>3</b>The need</span>
+        <span><b>4</b>The solution</span><span><b>5</b>Live demo</span><span><b>6</b>Architecture</span><span><b>7</b>Build status &amp; ask</span>
+      </div>
+    </section>
+
+    <!-- ═══ 2 · CURRENT REALITY ═══ -->
+    <section class="slide" id="s-reality" data-chapter="reality"
+      data-notes="(1 min 30) Start with the reality. In FY26 Vedanta's workforce was about 1,08,905 people. Only 12,248 are permanent employees. Of the 96,657 workers, 92,682, that is 95.9 percent, are contract or business-partner workers, supplied by a base of 4,079 critical Tier-1 partners, across 108 plants and offices in 28 states. The roles on the partner side mirror the roles on our side: drillers, conveyor operators, pointsmen, fitters, billing clerks. What differs is information. Permanent staff have the system logins and years of site memory. The partner worker doing the same job gets a verbal relay, a WhatsApp message or a paper permit, an English PDF, and often no signal underground. That is the information asymmetry this whole story is about. (Figures are from Vedanta's FY26 disclosures as compiled in our research notes; re-check against the published report before the meeting.)">
+      <p class="kicker">1 · Current reality</p>
+      <h2>85% of the people who run Vedanta's assets are contract or business-partner workers</h2>
+      <div class="split">
+        <div>
+          <div class="grid g2">
+            <div class="card navy"><div class="big">1,08,905</div><div class="lbl">Total workforce, FY26</div><div class="desc">Across 108 plants and offices in 28 states</div></div>
+            <div class="card"><div class="big">12,248</div><div class="lbl">Permanent employees</div><div class="desc">Campus-hired, with system access and long site memory</div></div>
+            <div class="card"><div class="big">92,682</div><div class="lbl">Contract / business-partner workers</div><div class="desc">95.9% of the 96,657 workers</div></div>
+            <div class="card"><div class="big">4,079</div><div class="lbl">Critical Tier-1 business partners</div><div class="desc">509 Cat-A · 1,001 Cat-B · 2,569 Cat-C</div></div>
+          </div>
+          <div class="bar" aria-label="Workforce split">
+            <div style="flex:85.1;background:#0b2545;color:#fff;">Contract / partner workers 85.1%</div>
+            <div style="flex:3.6;background:#5b7db1;"></div>
+            <div style="flex:11.2;background:#dfe7f2;color:#0b2545;">Employees 11.2%</div>
+          </div>
+          <div class="desc">Permanent workers (3,975 · 3.6%) shown in mid-blue.</div>
+        </div>
+        <div>
+          <p class="kicker" style="color:var(--navy);">Same roles · different information</p>
+          <div class="asym">
+            <div class="it"><b>Systems</b><span>Permanent staff work inside SAP, Enablon and historian dashboards; partner crews doing the same job rely on verbal relays, WhatsApp and paper permits.</span></div>
+            <div class="it"><b>Expert memory</b><span>Know-how sits with a few experienced people and leaves when they retire or move; every contract cycle resets site memory.</span></div>
+            <div class="it"><b>Language</b><span>SOPs are dense English or formal-Hindi PDFs; work at the machine happens in Punjabi, Hindi, Odia, Marwari and many more.</span></div>
+            <div class="it"><b>Connectivity</b><span>Control rooms see everything; underground faces, rail yards and well pads have weak or no signal.</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="src"><b>Source:</b> Vedanta Ltd FY26 Integrated Report / BRSR disclosures, as compiled in our research notes (Research/01, vendor skill brief v2). Re-verify against the published report before external use.</div>
+    </section>
+
+    <!-- ═══ 3 · PAIN POINTS ═══ -->
+    <section class="slide pain" id="s-pain" data-chapter="pain"
+      data-notes="(2 min) What does that asymmetry cost? Safety first. Across FY23 to FY26, 25 of the 27 fatalities were workers rather than employees, and 96 percent of those workers are contract labour; in FY26 all four were workers. Worker LTIFR was 0.45 against 0.35 for employees, and at Hindustan Zinc 0.72 against 0.26, nearly three times. Second, the skill gap: every worker got health and safety training, but only 41 percent got formal skill upgradation, against 70 percent of permanent staff. That leaves 57,286 workers not reached in a year. Then three operational pains I'll keep qualitative because we don't yet have your numbers: faults like a strange conveyor sound get spotted late and escalated slowly; requests and permits move by phone and paper so approvals are slow; and contractor invoices are matched against POs and service entries by people, which is where leakage happens. The point: safety training alone has not closed the gap at the point of work.">
+      <p class="kicker">2 · Pain points</p>
+      <h2>The risk sits exactly where the information is thinnest</h2>
+      <div class="grid g5" style="margin-top:22px;">
+        <div class="card"><span class="tagline2 sev-red">Safety</span><div class="big">25 <small>of 27</small></div><p>fatalities FY23–FY26 were workers, not employees — including all 4 in FY26. <a class="ref" href="sources/Vedanta_BRSR_FY2025-26.pdf#page=13" target="_blank" title="Vedanta Integrated Report 2025-26 (BRSR) · p.392">[1]</a><a class="ref" href="sources/Vedanta_BRSR_FY2024-25.pdf#page=11" target="_blank" title="Vedanta BRSR FY2024-25 · Integrated Report 2024-25 p.358">[2]</a><a class="ref" href="sources/Vedanta_BRSR_FY2023-24.pdf#page=14" target="_blank" title="Vedanta BRSR FY2023-24 · Integrated Report 2023-24 p.346">[3]</a></p><p style="margin-top:6px;"><b style="color:var(--ink)">LTIFR FY26:</b> workers 0.45 vs employees 0.35 <a class="ref" href="sources/Vedanta_BRSR_FY2025-26.pdf#page=13" target="_blank" title="Vedanta Integrated Report 2025-26 (BRSR) · p.392">[1]</a> · HZL 0.72 vs 0.26 <a class="ref" href="sources/HZL_Sustainability_Report_FY2025-26_HS_extract.pdf#page=12" target="_blank" title="HZL Sustainability Report FY2025-26 · p.71">[4]</a></p><p class="fine">96% of Vedanta's 96,657 workers are non-permanent (contract) <a class="ref" href="sources/Vedanta_BRSR_FY2025-26.pdf#page=2" target="_blank" title="Vedanta Integrated Report 2025-26 (BRSR) · p.370">[1]</a></p></div>
+        <div class="card"><span class="tagline2 sev-red">Skill gap</span><div class="big">41% <small>vs 70%</small></div><p>of workers vs permanent employees received formal skill upgradation in FY26. <a class="ref" href="sources/Vedanta_BRSR_FY2025-26.pdf#page=12" target="_blank" title="Vedanta Integrated Report 2025-26 (BRSR) · p.390">[1]</a></p><p style="margin-top:6px;"><b style="color:var(--ink)">57,286</b> workers not reached (96,657 − 39,371) <a class="ref" href="sources/Vedanta_BRSR_FY2025-26.pdf#page=12" target="_blank" title="Vedanta Integrated Report 2025-26 (BRSR) · p.390">[1]</a>; experienced people take their know-how with them when they leave.</p></div>
+        <div class="card"><span class="tagline2 sev-amber">Downtime</span><p class="strong">Faults are noticed late and diagnosed by whoever is on shift.</p><p>A strange sound on a conveyor or loose ground at a brow depends on one person's experience to read correctly.</p></div>
+        <div class="card"><span class="tagline2 sev-amber">Slow approvals</span><p class="strong">Requests travel by phone, WhatsApp and paper.</p><p>The supervisor sees the problem late; the worker waits, or works around it.</p></div>
+        <div class="card"><span class="tagline2 sev-blue">Billing leakage</span><p class="strong">Contractor invoices are matched by people.</p><p>Checking each invoice against PO and service entry is slow, and mismatches can slip through to payment.</p></div>
+      </div>
+      <div class="callout"><b>So what:</b> 100% of workers received health &amp; safety training in FY26 <a class="ref" href="sources/Vedanta_BRSR_FY2025-26.pdf#page=12" target="_blank" title="Vedanta Integrated Report 2025-26 (BRSR) · p.390">[1]</a> — yet workers — almost all of them contract — still carry almost all of the serious harm. The missing piece is know-how <i>at the point of work</i>, in the worker's own language.</div>
+      <div class="src sources"><b>Sources</b> (Vedanta's own BRSR filings; each link opens the attached PDF at the cited page): <a href="sources/Vedanta_BRSR_FY2025-26.pdf#page=2" target="_blank">[1] Vedanta Ltd Integrated Report &amp; Annual Accounts 2025-26, BRSR</a> — p.370 workforce table, p.390 training table (Q8), p.392 safety incidents (Q11) · <a href="sources/Vedanta_BRSR_FY2024-25.pdf#page=11" target="_blank">[2] Vedanta BRSR FY2024-25</a> — Integrated Report 2024-25 p.358, safety incidents · <a href="sources/Vedanta_BRSR_FY2023-24.pdf#page=14" target="_blank">[3] Vedanta BRSR FY2023-24</a> — Integrated Report 2023-24 p.346, safety incidents · <a href="sources/HZL_Sustainability_Report_FY2025-26_HS_extract.pdf#page=12" target="_blank">[4] Hindustan Zinc Sustainability Report 2025-26</a> — p.71 H&amp;S KPIs. <a href="sources/" target="_blank">All source documents</a>. Downtime, approvals and billing are qualitative — no Vedanta figures yet.</div>
+    </section>
+
+    <!-- ═══ 4 · THE NEED ═══ -->
+    <section class="slide" id="s-need" data-chapter="need"
+      data-notes="(1 min 15) So the need is not another portal or another training module. It is to meet every worker where they are. Five things. Speak their language with no ambiguity: English should not be a barrier to operations. See what they see: a photo, a video, a sound. Answer from Vedanta's own knowledge, the verified SOP line and the fix that worked last time, not generic internet advice. Turn the answer into action: raise the request and get it to the right approver in real time. And use what already exists: the phone in their pocket today, and the cameras already on site tomorrow. One boundary throughout: Vi proposes, people approve. Statutory and safety authority stays with your supervisors, HSE and permit holders.">
+      <p class="kicker">3 · The need</p>
+      <h2>Meet every worker where they are: at the machine, in their own language</h2>
+      <div class="needs">
+        <div class="card"><span class="num-tag">1</span><h3 style="margin-top:12px;">Speak their language</h3><p>Any Indian language or dialect, spoken naturally. No reading English PDFs mid-shift.</p><div class="q">“English should not be a barrier to operations or operational intelligence.”</div></div>
+        <div class="card"><span class="num-tag">2</span><h3 style="margin-top:12px;">See what they see</h3><p>Photo, video, sound, screenshot or document, captured on the spot.</p><div class="q">“Whatever you can capture on the face of earth, you should be able to capture.”</div></div>
+        <div class="card"><span class="num-tag">3</span><h3 style="margin-top:12px;">Answer from Vedanta's knowledge</h3><p>The exact safety-verified SOP line and the past fix that worked, cited every time.</p><div class="q">Not generic internet advice.</div></div>
+        <div class="card"><span class="num-tag">4</span><h3 style="margin-top:12px;">Turn answers into action</h3><p>Raise the request; the right approver sees it and decides in real time.</p><div class="q">“Do you want me to send a request to change it?”</div></div>
+        <div class="card"><span class="num-tag">5</span><h3 style="margin-top:12px;">Use what already exists</h3><p>The worker's own phone today; the site's existing CCTV cameras next.</p><div class="q">No rip-and-replace.</div></div>
+      </div>
+      <div class="boundary"><span class="pill green">Boundary</span> Vi proposes, people approve. Supervisors, HSE and permit authorities keep every safety and statutory decision.</div>
+    </section>
+
+    <!-- ═══ 5 · SOLUTION: HOW IT WORKS ═══ -->
+    <section class="slide" id="s-solution" data-chapter="solution"
+      data-notes="(1 min 30) This is Vi. Six steps. The worker shows it anything: photo, video, sound, a document, or just points the live camera. They speak in any language and hear the answer back in the same language in a calm, natural voice. Vi recognises the machine: asset, serial number, diagram, the SOP that governs it. It diagnoses against SOP lines that have passed an independent safety review, plus past fixes from Vedanta's DRONA experts, and shows the citation so anyone can click and check. Then it acts: 'shall I send this to the shift in-charge?' Yes, and the request is raised by voice. The supervisor approves live on their screen, the worker hears the approval, and the shift report goes out by email. Two honesty rules built in: only verified SOP lines can be cited, and demo clips are labelled as samples. And the same pipeline can take frames from existing CCTV, which is on the roadmap.">
+      <p class="kicker ai">4 · The solution</p>
+      <h2>Vi: show it, say it, get it done</h2>
+      <div class="flow">
+        <div class="st"><span class="num-tag">1</span><h3>Show</h3><p>Photo, video, sound, document, or point the live camera.</p></div>
+        <div class="st"><span class="num-tag">2</span><h3>Speak</h3><p>In any language; the reply comes back in the same language, in a natural voice.</p><div class="langs"><span>ਪੰਜਾਬੀ</span><span>हिन्दी</span><span>ଓଡ଼ିଆ</span><span>Marwari</span><span>English</span></div></div>
+        <div class="st ai"><span class="num-tag ai-num">3</span><h3>Recognise</h3><p>“This is conveyor CV-12”: asset, serial number, diagram, governing SOP.</p></div>
+        <div class="st ai"><span class="num-tag ai-num">4</span><h3>Diagnose</h3><p>Against safety-verified SOP lines and DRONA past fixes, with a clickable citation.</p></div>
+        <div class="st ai"><span class="num-tag ai-num">5</span><h3>Act</h3><p>“Shall I send it to the shift in-charge?” Request raised by voice.</p></div>
+        <div class="st"><span class="num-tag">6</span><h3>Approve &amp; report</h3><p>Boss approves live; the worker hears it; shift report emailed.</p></div>
+      </div>
+      <div class="grid g3" style="margin-top:18px;">
+        <div class="card soft"><h3>Grounded, not guessed</h3><p>Only SOP lines that passed an independent Gemini 4 Carbon safety review can be cited. Anything outside the SOPs is labelled as advisory.</p></div>
+        <div class="card soft"><h3>Honest evidence</h3><p>Demo clips and images are labelled AI samples; the live phone camera is the real evidence. Demo journeys run on labelled demo data.</p></div>
+        <div class="card soft"><h3>CCTV-ready <span class="pill grey" style="margin-left:6px;">Roadmap</span></h3><p>The same pipeline can take frames from cameras already installed on site, so checks can run without anyone holding a phone.</p></div>
+      </div>
+      <div class="src"><b>Built on:</b> feature.md, build.md (decisions D25–D28), gaps.md §4 “Already met”. Live voice, any-language input, multimedia capture and the shift report are on Cloud Run (see slide 9).</div>
+    </section>
+
+    <!-- ═══ 6 · FIVE VERTICALS + OPEN ═══ -->
+    <section class="slide" id="s-verticals" data-chapter="solution"
+      data-notes="(1 min) We built it across five verticals plus an open live check, and every journey is a contract worker, because that is where the asymmetry is. The live check works on any real scene: I'll point my phone at whatever is in front of me. Then the plant: a strange sound on a conveyor. The mine: fresh rock fall under a brow, is it safe to drill. Logistics: can this rake leave. Maintenance: three people working, is the isolation right. And the back office: process this contractor invoice. The prompts on the cards are only examples: each worker speaks in whatever language they use, and Vi answers in that language. Each one ends with a named approver, so you see the full loop, not just an answer. All of this runs on demo data that we generated and labelled; the next step is your real SOPs and footage.">
+      <p class="kicker">4 · The solution · six live journeys</p>
+      <h2>Five verticals and an open live check, each closing the loop with a named approver</h2>
+      <div class="demos">
+        <div class="demo open"><div class="top"><span class="id">OPEN</span><span class="pill ai">Real world</span></div><h3>Live check: any hazard, anywhere</h3><div class="meta"><b>Any site</b> · Any worker, any language<br>Approver: Area supervisor / HSE</div><div class="say">“Do you see any hazard here? What should I do?”</div></div>
+        <div class="demo"><div class="top"><span class="id">D1 · CV-12</span><span class="pill">Processing plant</span></div><h3>Weird sound on the conveyor</h3><div class="meta">Mill &amp; conveyor operator (contract)<br>Approver: Plant shift in-charge → e-PTW to LOTO crew</div><div class="say">“Is machine se ajeeb awaaz aa rahi hai. Kya karna chahiye?”</div></div>
+        <div class="demo"><div class="top"><span class="id">D2 · STP-S4-950</span><span class="pill">Mine</span></div><h3>Is this ground safe?</h3><div class="meta">Underground production driller (contract)<br>Approver: Underground Mine Captain → scaling &amp; bolting crew</div><div class="say">“Brow ke neeche taaza patthar gire hain. Kya main drilling shuru kar sakta hoon?”</div></div>
+        <div class="demo"><div class="top"><span class="id">D3 · RAKE-JSG-1128</span><span class="pill">Logistics</span></div><h3>Can this rake leave?</h3><div class="meta">Yard pointsman &amp; wagon examiner (contract)<br>Approver: Rail &amp; logistics lead → C&amp;W crew</div><div class="say">“Ei rake ta chhadiba purbaru sab thik achhi ki?”</div></div>
+        <div class="demo"><div class="top"><span class="id">D4 · ISO-CV12-MCC</span><span class="pill">Maintenance &amp; safety</span></div><h3>Is this isolation right?</h3><div class="meta">LOTO &amp; maintenance fitter (contract)<br>Approver: HSE / e-PTW authority → permit re-verified</div><div class="say">“Teen log kaam kar rahe hain. Kya isolation sahi hai?”</div></div>
+        <div class="demo"><div class="top"><span class="id">D5 · Invoice</span><span class="pill">Commercial / back office</span></div><h3>Process this contractor invoice</h3><div class="meta">Contractor billing &amp; stores executive<br>Approver: Accounts payable → hold or release to payment</div><div class="say">“Is invoice ko check karo. Kya payment ke liye bhej sakte hain?”</div></div>
+      </div>
+      <div class="src"><b>Source:</b> knowledge/v2/demos/demos.json (titles, personas, prompts, approvers, routes). Prompts are examples only; the worker can use any language. <b>Demo data:</b> assets, SOPs, past fixes and invoices are synthetic and provenance-tagged; SOPs verified by Gemini 4 Carbon.</div>
+    </section>
+
+    <!-- ═══ 7 · LIVE DEMO ═══ -->
+    <section class="slide" id="s-live" data-chapter="live"
+      data-notes="(4–5 min) LIVE. Suggested CEO path: open Ramesh's day (J-P07, conveyor operator, contract). Run three or four beats live: tap the mic once and Gemini Live starts a continuous conversation in whatever language you speak, Hindi for example; record the conveyor sound, preview it and send it to Vi; it recognises CV-12, cites the verified SOP line and asks &quot;has this happened before?&quot;, showing the DRONA past fix; walk the guided SOP mode, NO-GO rules first, then one step at a time with Done / Repeat / Back; say &quot;haan, bhej do&quot; to raise the request. Then click Approvals (desktop) and approve as the shift in-charge; go back to Ramesh and he hears the approval. Close with &quot;make the report&quot;: the WCR-style shift report opens with a prefilled email. If time allows, show Personas or one other journey. Journeys, Personas, guided SOP and past fixes are on Cloud Run. If asked: Live searches the whole knowledge base and cites only what it finds; new fixes verified by the approver feed the library. Fallback: D1 gives the same loop. Fallback if the network drops: Open app ↗ in a new tab, or narrate from slide 6. Remind the room this is demo data, labelled.">
+      <p class="kicker ai">5 · Live demo</p>
+      <h2>Live: the running Vi app</h2>
+      <div class="live-wrap">
+        <div class="live-left">
+          <div class="dgroup">Scenarios</div>
+          <div class="dbtns">
+            <button type="button" class="dbtn" data-demo="OPEN" data-view="mobile" data-src="/?view=mobile&amp;demo=OPEN">OPEN · Live check<small>Any hazard, anywhere</small></button>
+            <button type="button" class="dbtn" data-demo="D1" data-view="mobile" data-src="/?view=mobile&amp;demo=D1">D1 · Plant<small>Weird sound on the conveyor</small></button>
+            <button type="button" class="dbtn" data-demo="D2" data-view="mobile" data-src="/?view=mobile&amp;demo=D2">D2 · Mine<small>Is this ground safe?</small></button>
+            <button type="button" class="dbtn" data-demo="D3" data-view="mobile" data-src="/?view=mobile&amp;demo=D3">D3 · Logistics<small>Can this rake leave?</small></button>
+            <button type="button" class="dbtn" data-demo="D4" data-view="mobile" data-src="/?view=mobile&amp;demo=D4">D4 · Maintenance<small>Is this isolation right?</small></button>
+            <button type="button" class="dbtn" data-demo="D5" data-view="mobile" data-src="/?view=mobile&amp;demo=D5">D5 · Back office<small>Process this invoice</small></button>
+          </div>
+          <div class="dgroup">Day-in-the-life journeys <span>· ~7 min each · any language</span></div>
+          <div class="dbtns">
+            <button type="button" class="dbtn" data-demo="J-P07" data-view="mobile" data-src="/?view=mobile&amp;journey=J-P07">Ramesh · P07<small>Conveyor operator</small></button>
+            <button type="button" class="dbtn" data-demo="J-P01" data-view="mobile" data-src="/?view=mobile&amp;journey=J-P01">Kishan · P01<small>Underground driller</small></button>
+            <button type="button" class="dbtn" data-demo="J-P16" data-view="mobile" data-src="/?view=mobile&amp;journey=J-P16">Bikash · P16<small>Pointsman</small></button>
+            <button type="button" class="dbtn" data-demo="J-P24" data-view="mobile" data-src="/?view=mobile&amp;journey=J-P24">Suresh · P24<small>LOTO fitter</small></button>
+            <button type="button" class="dbtn" data-demo="J-P28" data-view="mobile" data-src="/?view=mobile&amp;journey=J-P28">Priya · P28<small>Billing executive</small></button>
+            <button type="button" class="dbtn" data-demo="PERSONAS" data-view="mobile" data-src="/?view=mobile&amp;screen=personas">Personas<small>Persona map in the product</small></button>
+          </div>
+          <div class="dgroup">Supervisor</div>
+          <div class="dbtns">
+            <button type="button" class="dbtn wide" data-demo="APPROVALS" data-view="desktop" data-src="/?view=desktop&amp;screen=approvals">Approvals · supervisor desktop<small>Approve live; the worker hears it</small></button>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:auto;">
+            <a class="hbtn primary" href="/" target="_blank" rel="noopener">Open app ↗</a>
+            <span class="frame-url" id="frame-url">/?view=mobile&amp;demo=OPEN</span>
+          </div>
+          <div class="desc">Demo data, labelled in the app. Sign-in: organisation accounts via Identity-Aware Proxy.</div>
+        </div>
+        <div class="live-right">
+          <div class="frame" id="frame-box">
+            <div class="ph" id="frame-ph">The live app loads here when this slide opens.</div>
+            <iframe id="demo-frame" title="Vi live app" allow="camera; microphone; autoplay; clipboard-write; fullscreen"></iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ 8 · ARCHITECTURE ═══ -->
+    <section class="slide" id="s-arch" data-chapter="arch"
+      data-notes="(1 min 45) Under the hood, all on Google Cloud in project v-si-516005. The worker and the supervisor sign in with organisation accounts through Identity-Aware Proxy. One Cloud Run service in Mumbai serves the app and API on one to three instances. Voice runs on Gemini 3.8 Live in Mumbai with tool calling, which is what lets the worker raise a request by voice; first audio comes back in about three quarters of a second on Cloud Run. The deep check of a frame or clip runs on Gemini 4 Argon on the Singapore regional endpoint with a hedge to global. Spoken replies use Gemini TTS. Knowledge comes from a BigQuery medallion lakehouse: landing, bronze, silver, gold, and the gold vectors are served from Vertex AI Vector Search 2.0 in Singapore, because it is not yet offered in Mumbai. Requests and approvals live in Firestore and stream back to BigQuery for MIS. Everything is provisioned by Terraform. Today the sources are our labelled demo generators; production plugs in SAP, historian, e-PTW and CCTV frames on the same landing zone. If asked about data residency: app, data and Live are in asia-south1; Vector Search and the Argon endpoint are in asia-southeast1.">
+      <p class="kicker">6 · Architecture</p>
+      <h2>Cloud Run and Gemini on a governed BigQuery lakehouse</h2>
+      <div class="arch">
+        <div class="lane">
+          <div class="lt">Sources</div>
+          <div class="nd"><b>Demo data generators<span class="st live">today</span></b><span>Synthetic, provenance-tagged; SOPs verified by Gemini 4 Carbon</span></div>
+          <div class="nd plan"><b>SAP PM · MM · FI<span class="st plan">next</span></b><span>Assets, parts, POs, service entries, invoices</span></div>
+          <div class="nd plan"><b>Historian / SCADA · MES<span class="st plan">next</span></b><span>Signals, telemetry</span></div>
+          <div class="nd plan"><b>e-PTW · DMS · FOIS<span class="st plan">next</span></b><span>Permits, locks, SOPs, rakes</span></div>
+          <div class="nd plan"><b>Existing CCTV frames<span class="st plan">roadmap</span></b><span>Same pipeline as phone captures</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="grid g2" style="gap:10px;">
+            <div class="lane gcp">
+              <div class="lt">Serving · asia-south1 (Mumbai)</div>
+              <div class="nd"><b>Identity-Aware Proxy<span class="st live">live</span></b><span>Organisation accounts only · Google sign-in</span></div>
+              <div class="nd"><b>Cloud Run · service “vsi”<span class="st live">live</span></b><span>Vi web app (phone, web, demo guide) + API · 1–3 instances · two-phase deep check · Live voice bridge · SSE</span></div>
+              <div class="nd"><b>Firestore · vsi-ops<span class="st live">live</span></b><span>Requests, approvals, reports, new past fixes · live listener → BigQuery events</span></div>
+            </div>
+            <div class="lane ai">
+              <div class="lt">AI · Vertex AI</div>
+              <div class="nd"><b>Gemini 3.8 Live<span class="st live">live · default</span></b><span>One mic tap: continuous voice, text, camera &amp; clips · tool calls (raise request) · asia-south1 · first audio ≈0.74 s</span></div>
+              <div class="nd"><b>Gemini 4 Argon<span class="st live">live</span></b><span>Deep check of frames &amp; clips · asia-southeast1 endpoint, hedged to global</span></div>
+              <div class="nd"><b>Gemini 3.8 Flash TTS · gemini-embedding-2<span class="st live">live</span></b><span>Vi's voice (Achernar) · multimodal embeddings (text, image, PDF, audio, video)</span></div>
+              <div class="nd"><b>Gemini 3.1 Flash Image · 3.8 Flash<span class="st live">live</span></b><span>AI-labelled illustrations and 3D views, grounded in the asset register</div>
+            </div>
+          </div>
+          <div class="lane lake">
+            <div class="lt">BigQuery medallion lakehouse · asia-south1 → Vertex AI Vector Search 2.0 · asia-southeast1</div>
+            <div class="medal">
+              <div class="nd"><b>Landing</b><span>GCS · 199 files · 368 MB · versioned</span></div>
+              <div class="nd"><b>Bronze</b><span>51 tables · 2.07 M rows + object table</span></div>
+              <div class="nd"><b>Silver</b><span>23 tables · 1,818 elements → 369 chunks</span></div>
+              <div class="nd"><b>Gold</b><span>738 vectors · approvals &amp; latency KPIs</span></div>
+            </div>
+            <div class="nd" style="margin-top:8px;"><b>Vector Search 2.0 · vsi-knowledge<span class="st live">live</span></b><span>369 objects · 3072-d · filtered search p50 47 ms · returns the verified SOP line with its citation</span></div>
+          </div>
+        </div>
+        <div class="lane gov">
+          <div class="lt">Governance &amp; quality</div>
+          <div class="nd"><b>Terraform<span class="st live">live</span></b><span>infra/terraform/lakehouse · 43 resources</span></div>
+          <div class="nd"><b>Dataplex · IAM<span class="st live">live</span></b><span>Raw + curated zones · least-privilege pipeline account</span></div>
+          <div class="nd"><b>Gemini 4 Carbon<span class="st live">live</span></b><span>Independent SOP safety verifier (offline)</span></div>
+          <div class="nd"><b>App safeguards<span class="st live">live</span></b><span>Verified-only citations · AI-sample vs LIVE labels · rate limit</span></div>
+          <div class="nd"><b>Data quality gates<span class="st live">live</span></b><span>Row counts match source · 0 duplicate keys · every SOP line chunked exactly once</span></div>
+        </div>
+      </div>
+      <div class="src"><b>Source:</b> docs/architecture/vsi_architecture.html and ARCHITECTURE_CHECK.md (status 1 Dec 2026), MODELS_AND_INFRA.md (regions, latency), docs/architecture/LAKEHOUSE_PLAN.md. Counts describe the current demo-data lakehouse.</div>
+    </section>
+
+    <!-- ═══ 9 · BUILD STATUS + ASK ═══ -->
+    <section class="slide" id="s-ask" data-chapter="ask"
+      data-notes="(1 min 30) Where we are. On Cloud Run: multimedia capture with preview and a question; Gemini Live as the default, one mic tap for a continuous conversation in any language, in a soft natural voice; machine recognition with verified SOP citations and past fixes; requests by voice with live approval and the shift report; day-in-the-life journeys for five personas, the Personas view and the guided step-by-step SOP mode. The cloud test run on revision 16 passed journeys 13 of 13, Live 6 of 6, media 7 of 7, chat 7 of 7, 21 of 21 end-to-end and 22 of 22 regression. Built and going to Cloud Run today: Live searching the whole knowledge base and citing only what it finds; findings and steps in whatever language the worker speaks, never fixed in advance, with guides pre-translated into 12 Indian languages; close-the-job write-back, so every fix an approver verifies becomes a past fix for the next worker, which is the DRONA flywheel; approver identity and alerts; shift, work-completion and incident reports; guardrails, so an unrelated photo or off-topic question gets a polite answer about what Vi can help with instead of an analysis; machine identity from a nameplate, serial or QR tag; and an in-app MIS view. What is next needs you: real footage and SOPs, SAP and MES, CCTV, a Pixel pilot, a new business-unit scenario such as Oil and Gas or Power, and automatic email once Gmail delegation is granted. Our ask: a pilot site and a sponsor, a first set of real SOPs, job cards and footage, and agreed success measures.">
+      <p class="kicker">7 · Build status &amp; ask</p>
+      <h2>Working end to end on demo data today; real site data is the next step</h2>
+      <div class="status3">
+        <div class="card">
+          <span class="pill green">On Cloud Run</span>
+          <ul>
+            <li>Capture video, sound, photo, upload, PDF with preview and a question</li>
+            <li>Gemini Live by default: one mic tap, continuous; text, camera and clips flow in</li>
+            <li>Any language by voice; soft Gemini voice</li>
+            <li>Machine recognition; verified SOP citations; past fixes</li>
+            <li>Request by voice or text → boss approves live; shift report</li>
+            <li>5 persona day-in-the-life journeys; Personas view</li>
+            <li>Guided SOP: NO-GO rules first, one cited step at a time</li>
+            <li>Lakehouse → Vector Search 2.0; Terraform; IAP sign-in</li>
+            <li><span>Cloud run (rev 16): journeys 13/13 · Live 6/6 · media 7/7 · chat 7/7 · v2 21/21 · regression 22/22</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="pill amber">Built; on Cloud Run today</span>
+          <ul>
+            <li>Live searches the whole knowledge base (SOP lines, past fixes, rules, parts) and cites only what it finds</li>
+            <li>Findings and steps in whatever language the worker uses <span>(guides pre-translated for 12 Indian languages; others on demand)</span></li>
+            <li>Close the job: new fixes, verified by the approver, join the past-fix library (the DRONA flywheel)</li>
+            <li>Approver identity and alerts</li>
+            <li>Reports: shift report, work completion report (WCR), incident report</li>
+            <li>Machine identity from nameplate, serial or QR tag</li>
+            <li>In-app MIS view (per-vertical KPIs, decision times, latency); full-screen machine diagram</li>
+            <li>Guardrails: an unrelated photo (selfie, food, meme, scenery) or off-topic question is not analysed and no person is described; Vi says what it can help with</li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="pill grey">Next, with Vedanta</span>
+          <ul>
+            <li>Real site footage and SOPs replace demo data</li>
+            <li>SAP PM / MM / FI and MES integration</li>
+            <li>Existing CCTV cameras as a capture source</li>
+            <li>Pixel / site-phone rollout at a pilot site</li>
+            <li>A new business-unit scenario <span>(Oil &amp; Gas or Power)</span></li>
+            <li>Automatic report email <span>(needs Gmail delegation from an org admin)</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="ask">
+        <div class="k">The ask</div>
+        <ol>
+          <li>Nominate one pilot site and an executive sponsor.</li>
+          <li>Share a first set of real SOPs, past job cards and site footage.</li>
+          <li>Agree the success measures for the pilot together.</li>
+        </ol>
+      </div>
+      <div class="src"><b>Source:</b> build.md change log 30 Nov, §J (J6 rev vsi-00016), §K, §R, §L, §M, decisions D43, D49–D51.</div>
+    </section>
+
+  </main>
+
+  <div class="notes" id="notes"><b>Speaker notes · press S to hide</b><div id="notes-body"></div></div>
+
+  <footer class="footer">
+    <span>Vi · Vedanta Intelligence · Google Cloud · demo data labelled</span>
+    <span class="dots" id="dots"></span>
+    <span class="nav"><button type="button" class="navbtn" id="btn-prev" title="Previous slide (←)">‹ Back</button><span id="counter">1 / 9</span><button type="button" class="navbtn primary" id="btn-next" title="Next slide (→)">Next ›</button></span>
+  </footer>
+</div>
+
+<script src="js/deck_controller.js"></script>
+
+<!--
+CLAIMS & SOURCES (every number shown on a slide). Paths relative to V-SI/.
+Workforce/safety figures come from Research/ files, which are NotebookLM syntheses of Vedanta's FY26 Integrated Report / BRSR
+(see Research/00_INDEX.md "Provenance"). They were NOT re-checked against the published PDF in this build: re-verify before external use.
+
+Slide 2 · Current reality
+- 1,08,905 total workforce FY26 ............ Research/01_executive_strategy_and_workforce.md §3 table; Research/vedanta-business-vendor-skill-brief-v2 (2).md Exec Summary
+- 12,248 permanent employees ............... vendor-skill-brief-v2 Exec Summary (= 12,115 permanent + 133 contract employees, Research/01 §3)
+- 96,657 workers ........................... Research/01 §3; vendor-skill-brief-v2 Exec Summary
+- 92,682 contract/BP workers, 95.9% of workers, 85.1% of total ... Research/01 §3 table
+- 3,975 permanent workers (3.6%) ........... Research/01 §3 table
+- 11.2% employees (12,248 / 1,08,905) ...... Research/01 §3 table (11.1% + 0.1%)
+- 108 plants & offices, 28 states .......... Research/01 §3; vendor-skill-brief-v2 Exec Summary
+- 4,079 Tier-1 partners (509 A / 1,001 B / 2,569 C) ... vendor-skill-brief-v2 Exec Summary and §(ABC framework, line ~144-152)
+- Asymmetry dimensions (systems, memory, language, connectivity) ... Verbatims/04 §1 (qualitative)
+
+Slide 3 · Pain points
+- 25 of 27 fatalities FY23–FY26 contract (12/13, 3/3, 6/7, 4/4) ... vendor-skill-brief-v2 Exec Summary + §5.3 table
+- LTIFR FY26 workers 0.45 vs employees 0.35 ... vendor-skill-brief-v2 §5.3; Research/04_safety_standards_and_hazard_sops.md line 11
+- HZL LTIFR 0.72 vs 0.26 .................... vendor-skill-brief-v2 §5.3
+- 41% vs 70% skill upgradation FY26 ......... vendor-skill-brief-v2 §5.2 table
+- 57,286 workers not reached ................ vendor-skill-brief-v2 §5.2
+- 100% workers H&S training FY26 ............ vendor-skill-brief-v2 §5.2 table
+- Downtime / approvals / billing leakage .... qualitative only (Verbatims/04, 05, 07; demos.json D1/D5). No numbers.
+
+Slide 4 · The need (quotes are verbatim from the presenter's own verbatims)
+- "English should not be a barrier to operations or operational intelligence." ... Verbatims/05 Part B
+- "Whatever you can capture on the face of earth, you should be able to capture." ... Verbatims/07
+- "Do you want me to send a request to change it?" ... Verbatims/07
+- CCTV next / existing cameras ............... Verbatims/05 Part B (qualitative; no camera count used)
+
+Slide 5/6 · Solution and journeys
+- Six journeys, titles, personas, prompts, approvers, next steps ... knowledge/v2/demos/demos.json
+- Gemini 4 Carbon SOP verification; verified-only citations; AI-sample labels ... build.md D8/D12, gaps.md §4, docs/architecture/vsi_architecture.html
+- CCTV-ready = roadmap ....................... gaps.md G-17; Verbatims/05
+
+Slide 8 · Architecture
+- Cloud Run "vsi", asia-south1, 1–3 instances ... MODELS_AND_INFRA.md §4; vsi_architecture.html
+- IAP organisation accounts only ............ vsi_architecture.html; build.md D23 / PR.5
+- Gemini 3.8 Live asia-south1; first audio ≈0.74 s on Cloud Run ... MODELS_AND_INFRA.md region table; build.md change log 2026-11-29 17:46 ("Live 0.74 s"); gaps.md G-12
+- Gemini 4 Argon deep check on asia-southeast1 endpoint, hedged to global ... MODELS_AND_INFRA.md "Endpoint finding"
+- Gemini TTS (gemini-3.8-flash-tts) = live on Cloud Run ... build.md §G, MODELS_AND_INFRA.md §1, parent cloud verification 2026-11-30
+- gemini-embedding-2 multimodal ............. MODELS_AND_INFRA.md §1; LAKEHOUSE_PLAN.md §1
+- Landing 199 files / 368 MB; Bronze 51 tables / 2.07 M rows; Silver 23 tables / 1,818 elements → 369 chunks; Gold 738 vectors ... vsi_architecture.html node list
+- Vector Search 2.0 vsi-knowledge, asia-southeast1, 369 objects, 3072-d, filtered p50 47 ms ... vsi_architecture.html (MODELS_AND_INFRA.md says 46 ms; architecture page used)
+- Firestore vsi-ops ......................... vsi_architecture.html; MODELS_AND_INFRA.md
+- Terraform 43 resources .................... vsi_architecture.html
+- Data quality gates text .................... vsi_architecture.html "dq" node
+
+Slide 9 · Build status (updated 2026-11-30 10:00Z)
+- "On Cloud Run" list incl. journeys, Personas, guided SOP, past fixes ... build.md §J J1–J6 ✅ ("rev vsi-00016 cloud: journey 13/13, Live 6/6, media 7/7, chat 7/7, v2 21/21, fit 0 (40 screens), regression 22/22"), change log 2026-11-30 09:12; §L, §M, §G
+- Cloud run (rev 16) figures ... build.md §J J6
+- "Built; on Cloud Run today" list (Live on full KB citing only found items; findings in the worker's language; guides pre-translated 6 SOPs × 12 Indian languages; close-the-job write-back; approver identity + alerts; shift / WCR / incident reports; machine identity from nameplate/serial/QR; MIS view; full-screen diagram) ... build.md §K, §R, D43, change log 2026-11-30 09:58 ("§K K1–K2 ✅ · §R R1–R5 ✅ locally … deploying rev 17"); parent agent message 2026-11-30 09:58Z
+- "Next": new business-unit scenario (O&G / Power), automatic email (Gmail delegation) ... parent agent message 2026-11-30 09:58Z; gaps.md G-08
+- Language follows the worker; journey/demo prompts are examples only ... build.md D43
+- Persona names Ramesh P07, Kishan P01, Bikash P16, Suresh P24, Priya P28 ... parent agent message 2026-11-30 08:52Z; knowledge/v2/journeys/journeys.json (build.md J1)
+- Slide 8 "live" tags for Gemini TTS and "Live · default" ... build.md §G, §L
+- Live demo slide journey buttons /?view=mobile&journey=J-P07 … J-P28 and /?view=mobile&screen=personas ... parent agent message 2026-11-30 08:52Z; build.md J3 (?journey= deep link)
+
+Rename (2026-11-30 10:34Z)
+- Name "Vi · Vedanta Intelligence", pronounced "vee"; opening line "Hello, I am Vi, your Vedanta Intelligence Agent. Please tell me how I can help." ... Verbatims/19_rename_vi_typing_guardrails.md, build.md D49
+- Logo: circle, "Vi" in white on brand gradient #005298 → #2FD3C6 → #71B32F ... parent agent message 2026-11-30 10:33Z (D49 "simplified Vi logo")
+- Guardrails bullet (unrelated media / off-topic: no analysis, no description of people, capability answer) ... Verbatims/19 D51, build.md D51; "built; on Cloud Run today" status per parent agent message 2026-11-30 10:33Z
+- Internal ids kept: service vsi, repo V-SI, SOP ids VSI-…, app URLs ... build.md D49
+
+Removed from v1 (unsourced or stale): "$8B", "5 pure-play champions" KPI binders, ₹ Cr 4-lever totals, kt/bbl recovery,
+"45-minute permit", "500+ CCTV", "100% sovereign India residency" (false: Vector Search + Argon run in asia-southeast1),
+quoted SOP clauses, v1 scene photos, links to ../app/index.html and ?scene=.
+-->
+</body>
+</html>

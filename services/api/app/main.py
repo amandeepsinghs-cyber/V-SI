@@ -17,6 +17,9 @@ from app.v2.assist import router as v2_assist_router
 from app.v2.reports import router as v2_reports_router
 from app.v2.journeys import router as v2_journeys_router
 from app.config import settings
+from app.vi.auth.router import router as vi_auth_router
+from app.vi.config import GENERATED_CACHE_DIR as VI_CACHE, SAMPLE_MEDIA_DIR as VI_MEDIA
+from app.vi.routes import router as vi_router
 from app.contracts import (
     ApproveRequest,
     ApproveResult,
@@ -32,6 +35,22 @@ from app.contracts import (
 VERSION = "0.4.0"
 
 app = FastAPI(title="V-SI API", version=VERSION)
+
+
+@app.on_event("shutdown")
+def _save_vi_state() -> None:
+    """Last snapshot of the chat database before the instance stops (I-40; no-op without VSI_VI_STATE)."""
+    from app.vi import state as vi_state
+    from app.vi.config import DB_PATH as VI_DB
+    try:
+        vi_state.snapshot(VI_DB, force=True)
+    except Exception:  # noqa: BLE001
+        pass
+# Vi front-end contract (build.md §V): registered first so its paths win over the legacy prototype routes.
+app.include_router(vi_auth_router)
+app.include_router(vi_router)
+app.mount("/media/generated_cache", StaticFiles(directory=str(VI_CACHE)), name="vi-generated")
+app.mount("/media/sample_media", StaticFiles(directory=str(VI_MEDIA)), name="vi-media")
 app.include_router(live_router)
 app.include_router(v2_router)
 app.include_router(v2_live_router)
@@ -48,6 +67,14 @@ if _DECK.exists():
         return RedirectResponse("/deck/")
 
     app.mount("/deck", StaticFiles(directory=_DECK, html=True), name="deck")
+# Product pages for executives (I-21–I-27): /product/ (feature page), /product/capabilities.html, /product/spec_sheet.html
+_PRODUCT = settings.knowledge_dir.parent / "product_page"
+if _PRODUCT.exists():
+    @app.get("/product", include_in_schema=False)
+    def product_slash() -> RedirectResponse:
+        return RedirectResponse("/product/")
+
+    app.mount("/product", StaticFiles(directory=_PRODUCT, html=True), name="product")
 # Full persona map (V02/V04 research board, 27 roles) — linked from the Personas view (D39)
 _PERSONAS = settings.knowledge_dir.parent / "persona_system"
 if (_PERSONAS / "board").exists():

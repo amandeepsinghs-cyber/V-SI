@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 26 90 66">
+  <defs>
+    <linearGradient id="vBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0066b3"/>
+      <stop offset="100%" stop-color="#003d73"/>
+    </linearGradient>
+    <linearGradient id="vGreen" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#008a43"/>
+      <stop offset="100%" stop-color="#22c55e"/>
+    </linearGradient>
+  </defs>
+  <!-- Stylized Vedanta-inspired soaring V + I emblem -->
+  <path d="M24 34 L48 88 L58 68 L41 34 Z" fill="url(#vBlue)"/>
+  <path d="M51 88 L78 30 L92 30 L61 88 Z" fill="url(#vGreen)"/>
+  <rect x="93" y="49" width="13" height="39" rx="6.5" fill="url(#vBlue)"/>
+  <circle cx="99.5" cy="37" r="6.5" fill="url(#vGreen)"/>
+</svg>

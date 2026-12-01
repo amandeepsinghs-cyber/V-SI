@@ -140,7 +140,7 @@ def test_close_job_writes_back_a_verified_past_fix(monkeypatch) -> None:
     assert client.post(f"/api/v2/requests/{r['requestId']}/decision", json={"decision": "approve", "role": r["approver"]}).status_code == 200
     out = client.post(f"/api/v2/requests/{r['requestId']}/close", json={"fix": "Replaced R3 roller and checked neighbours", "minutes": 30}).json()
     card = out["drona"]
-    assert out["request"]["status"] == "closed" and card["assetId"] == "CV-12" and card["verifiedBy"] == r["approver"]
+    assert out["request"]["status"] == "closed" and card["assetId"] == "CV-12" and card["verifiedBy"] is None and card["approvedBy"] == r["approver"]  # the worker's own fix is not "verified" (audit A13)
     lib = client.get("/api/v2/drona", params={"assetId": "CV-12"}).json()["cards"]
     assert any(c["cardId"] == card["cardId"] for c in lib)
     assert any(c["cardId"] == card["cardId"] for c in v2.asset_card("CV-12")["pastFixes"])  # used by the machine card / analysis

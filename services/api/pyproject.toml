@@ -13,6 +13,8 @@ dependencies = [
   "google-cloud-firestore>=2.19",
   "google-cloud-bigquery>=3.25",
   "google-genai>=1.0",
+  "pillow>=13.0.0",
+  "python-multipart>=0.0.34",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,11 @@
+{
+  "app_name": "Vi",
+  "short_name": "Vi",
+  "tagline": "Vedanta Intelligence Agent",
+  "organization": "Vedanta",
+  "scope": "Connected field worker",
+  "primary_color": "#005298",
+  "accent_color": "#71B32F",
+  "logo_url": "/vedanta-vi-logo.svg",
+  "default_ui_tier": "full"
+}

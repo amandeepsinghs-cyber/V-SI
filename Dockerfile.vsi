@@ -22,6 +22,9 @@ COPY persona_system/dossiers/ persona_system/dossiers/
 COPY app/synthetic_kb/ app/synthetic_kb/
 COPY knowledge/ knowledge/
 COPY narrative_deck/ narrative_deck/
+COPY product_page/ product_page/
 COPY apps/web/dist/ apps/web/dist/
+# Merged new front end (build.md §V). Served at / unless VSI_UI=classic.
+COPY apps/vi/dist/ apps/vi/dist/
 WORKDIR /srv/services/api
 CMD ["sh", "-c", "uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

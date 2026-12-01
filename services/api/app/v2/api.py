@@ -73,6 +73,14 @@ def media() -> list[dict]:
     return m if isinstance(m, list) else (m.get("clips") or m.get("media") or [])
 
 
+def hero_clips() -> list[dict]:
+    """30 s demo-screen clips (I-30 Track A): AI-generated, synthetic audio, QA + simulated re-film gated. Offered first."""
+    f = V2 / "media" / "hero" / "hero_manifest.json"
+    if not f.exists():
+        return []
+    return [c for c in json.loads(f.read_text(encoding="utf-8")).get("clips", []) if c.get("file")]
+
+
 def open_photos() -> list[dict]:
     """AI sample photos for the OPEN live check (spill / rail / leak scenes; gaps.md G-10). Labelled in the app."""
     f = V2 / "media" / "open_photos" / "open_photos.json"
@@ -196,6 +204,12 @@ def demos() -> dict:
                   "videoUrl": f"/kb2/media/{Path(m['file']).name}" if m.get("file") else None,
                   "posterUrl": f"/kb2/media/{Path(m['poster']).name}" if m.get("poster") else None}
                  for m in media() if m.get("useCase") == d["demoId"] and _usable(m)]
+        hero = [{"id": h["id"], "label": f"{'Normal' if h.get('condition') == 'normal' else 'Fault'} · {((h.get('expected') or {}).get('finding') or h['id'])[:90]}",
+                 "condition": h.get("condition"), "hero": True, "durationSec": h.get("durationSec"), "note": h.get("label"),
+                 "videoUrl": f"/kb2/media/{h['file']}", "posterUrl": f"/kb2/media/{h['poster']}" if h.get("poster") else None}
+                for h in hero_clips() if h.get("demoId") == d["demoId"]]
+        hero.sort(key=lambda h: h["condition"] == "normal")  # the fault clip first: it is the act
+        clips = hero + clips
         if d["demoId"] == "OPEN":
             clips += [{"id": ph["id"], "label": ph["label"], "condition": (ph.get("expected") or {}).get("condition"), "kind": "photo",
                        "videoUrl": None, "imageUrl": f"/kb2/media/open_photos/{ph['file']}", "posterUrl": f"/kb2/media/open_photos/{ph['file']}"}
@@ -554,10 +568,10 @@ def analyze_core(req: AnalyzeIn) -> dict:
         media_items = [MediaIn(mimeType="image/jpeg", data=base64.b64encode((V2 / "media" / "open_photos" / photo["file"]).read_bytes()).decode())]
         cache_key = hashlib.sha1(f"{req.sampleId}|{req.text}|{req.lang}".encode()).hexdigest()
     elif req.sampleId:
-        m = next((x for x in media() if x["id"] == req.sampleId), None)
+        m = next((x for x in [*hero_clips(), *media()] if x["id"] == req.sampleId), None)
         if not m:
             raise HTTPException(404, "unknown sample")
-        path = V2 / "media" / Path(m["file"]).name
+        path = V2 / "media" / m["file"]  # hero clips live in media/hero/ (file = "hero/<id>.mp4")
         media_items = [MediaIn(mimeType="video/mp4", data=base64.b64encode(path.read_bytes()).decode())]
         cache_key = hashlib.sha1(f"{req.sampleId}|{req.text}|{req.lang}".encode()).hexdigest()
     for mi in media_items:
@@ -808,8 +822,8 @@ async def close_job(rid: str, c: CloseIn) -> dict:
     today = dt.datetime.now(dt.timezone.utc).date().isoformat()
     card = {"cardId": f"DRONA-VSI-{rid.split('-')[-1]}", "assetId": rec.get("assetId") if rec.get("assetId") in kb()["assets"] else None,
             "componentId": rec.get("componentId"), "symptom": rec.get("finding") or rec.get("title"), "rootCause": rec.get("title"),
-            "verifiedFix": c.fix.strip() + (f" ({c.minutes} min)" if c.minutes else ""), "outcome": "Closed via Vi; verified by approver",
-            "date": today, "evidence": f"{rid} · {rec.get('evidence') or ''}"[:300], "verifiedBy": rec.get("approver"),
+            "verifiedFix": c.fix.strip() + (f" ({c.minutes} min)" if c.minutes else ""), "outcome": "Closed via Vi; fix reported by the worker, not yet verified",
+            "date": today, "evidence": f"{rid} · {rec.get('evidence') or ''}"[:300], "verifiedBy": None, "reportedBy": c.by or rec.get("requestedBy"), "approvedBy": rec.get("approver"),
             "source": "vsi-closed-job", "demo": rec.get("demoId")}
     STORE.put_doc("drona", card["cardId"], card)
     rec["status"] = "closed"

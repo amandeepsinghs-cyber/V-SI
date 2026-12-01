@@ -36,6 +36,11 @@
 !apps/web/package.json
 !apps/web/package-lock.json
 !apps/web/tsconfig*.json
+!apps/vi/package.json
+!apps/vi/package-lock.json
+!apps/vi/tsconfig*.json
+!apps/vi/public/**
+!services/api/app/vi/data/*.json
 !packages/contracts/**/*.json
 
 # 4) Never commit these, even if they look like code
@@ -50,7 +55,7 @@ __pycache__/
 .env
 .DS_Store
 Research/
-narrative_deck/
+# narrative_deck/: code (html/js/css) is versioned; copied source PDFs are not (kept in gs://v-si-516005-vsi-kb/deck_sources)
 docs/
 Verbatims/
 V-SI Branding Guide/

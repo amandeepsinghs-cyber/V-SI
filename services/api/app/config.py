@@ -18,7 +18,12 @@ class Settings(BaseSettings):
     knowledge_dir: Path = REPO_ROOT / "knowledge"
     # Stage A seed placeholders (legacy prototype KB). Replaced by knowledge/ outputs in Stage B.
     seed_kb: Path = REPO_ROOT / "app" / "synthetic_kb" / "vedanta_knowledge_base.json"
-    web_dist: Path = REPO_ROOT / "apps" / "web" / "dist"
+    # Front end served at /: "vi" = merged new front end (apps/vi, build.md §V) · "classic" = previous front end (apps/web)
+    ui: str = "vi"
+
+    @property
+    def web_dist(self) -> Path:
+        return REPO_ROOT / "apps" / ("web" if self.ui == "classic" else "vi") / "dist"
 
 
 settings = Settings()

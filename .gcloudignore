@@ -1,6 +1,7 @@
 .git
 **/node_modules/
 apps/web/src/
+apps/vi/src/
 apps/web/tests/
 **/.venv/
 **/__pycache__/
@@ -11,3 +12,11 @@ knowledge/v2/media/test_fixtures/
 knowledge/v2/media/qa/
 knowledge/v2/media/*.wav
 knowledge/v2/media/*.still.png
+# Not served by the app (unusable / withdrawn 8 s clips, hero QA stills and WAVs): keeps the deploy upload small
+knowledge/v2/media/*.withdrawn.*
+knowledge/v2/media/d1_conveyor_normal.mp4
+knowledge/v2/media/d1_conveyor_fault_lagging.mp4
+knowledge/v2/media/d3_wagon_fault_brakeblock.mp4
+knowledge/v2/media/hero/stills/
+knowledge/v2/media/hero/qa/
+knowledge/v2/media/hero/*.wav

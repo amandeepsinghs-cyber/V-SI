@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+:root {
+  --g-blue: #4285f4;
+  --g-green: #34a853;
+  --g-amber: #fbbc04;
+  --g-red: #ea4335;
+  --g-violet: #a142f4;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: #f4f6fa;
+  color: #0f172a;
+}
+
+.dot-grid-bg {
+  background-color: #fafbfc;
+  background-image: radial-gradient(#d5dce4 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* ===== SIRI / GEMINI VOICE ORB + EXPANDING VOICE WAVES (NO ICON ROTATION!) ===== */
+@keyframes voicePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+
+@keyframes orbAuraSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes voiceWaveRipple {
+  0% { transform: scale(0.96); opacity: 0.7; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes eqBounce {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.liquid-orb {
+  position: relative;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 30% 30%, #60a5fa, #4285f4 35%, #a142f4 72%, #ec4899 100%);
+  box-shadow:
+    0 12px 32px rgba(66, 133, 244, 0.34),
+    inset 0 0 22px rgba(255, 255, 255, 0.5);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+}
+
+.liquid-orb::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, #4285f4, #a142f4, #ea4335, #fbbc04, #34a853, #4285f4);
+  filter: blur(14px);
+  opacity: 0.42;
+  z-index: -1;
+  animation: orbAuraSpin 6s linear infinite;
+}
+
+.liquid-orb.listening {
+  animation: voicePulse 1.6s ease-in-out infinite;
+  box-shadow:
+    0 0 0 6px rgba(66, 133, 244, 0.18),
+    0 0 38px rgba(161, 66, 244, 0.55),
+    inset 0 0 24px rgba(255, 255, 255, 0.72);
+}
+
+.liquid-orb.listening::before {
+  inset: -12px;
+  opacity: 0.85;
+  filter: blur(18px);
+  animation: orbAuraSpin 2.2s linear infinite;
+}
+
+/* Inline docked voice button inside the bottom chat bar */
+.liquid-orb-inline {
+  background: radial-gradient(circle at 30% 30%, #60a5fa, #4285f4 40%, #a142f4 78%, #ec4899 100%);
+  box-shadow: 0 3px 12px rgba(66, 133, 244, 0.35), inset 0 0 8px rgba(255, 255, 255, 0.45);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.liquid-orb-inline.listening {
+  box-shadow: 0 0 0 4px rgba(161, 66, 244, 0.28), 0 0 18px rgba(66, 133, 244, 0.55);
+  animation: voicePulse 1.3s ease-in-out infinite;
+}
+
+.voice-wave-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2.5px solid rgba(66, 133, 244, 0.55);
+  pointer-events: none;
+  animation: voiceWaveRipple 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.voice-wave-ring.delay-1 {
+  border-color: rgba(161, 66, 244, 0.5);
+  animation-delay: 0.65s;
+}
+
+.voice-wave-ring.delay-2 {
+  border-color: rgba(52, 168, 83, 0.45);
+  animation-delay: 1.3s;
+}
+
+.voice-eq-bar {
+  width: 4px;
+  border-radius: 9999px;
+  background: #ffffff;
+  transform-origin: center;
+  animation: eqBounce 0.9s ease-in-out infinite;
+}
+
+/* ===== GLOWING LIQUID SCREEN BORDER (APPLE INTELLIGENCE / SIRI EDGE AURA) ===== */
+@keyframes borderFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.liquid-screen-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
+  border-radius: 30px;
+  padding: 4px;
+  background: linear-gradient(120deg, #4285f4, #a142f4, #ea4335, #fbbc04, #34a853, #4285f4);
+  background-size: 300% 300%;
+  animation: borderFlow 2.6s ease infinite;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  box-shadow:
+    inset 0 0 28px rgba(66, 133, 244, 0.45),
+    inset 0 0 48px rgba(161, 66, 244, 0.32);
+}
+
+/* Smooth Flowable Card Entrance */
+@keyframes cardFloatIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.flow-card {
+  animation: cardFloatIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes slideDrawerIn {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+.drawer-in {
+  animation: slideDrawerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

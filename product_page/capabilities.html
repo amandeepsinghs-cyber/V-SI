@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vi · Capabilities</title>
+<style>
+  :root{--blue:#005298;--teal:#2FD3C6;--green:#71B32F;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--ok:#188038}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{font-family:Inter,Roboto,"Segoe UI",Arial,sans-serif;color:var(--ink);background:#f6f9fc;display:flex;align-items:center;justify-content:center;padding:1vh 0}
+  .sheet{width:min(1280px,96vw);background:#fff;border:1px solid var(--line);border-radius:26px;box-shadow:0 20px 60px rgba(15,23,42,.08);overflow:hidden}
+  .bar{height:6px;background:linear-gradient(90deg,var(--blue),var(--teal),var(--green))}
+  .head{display:flex;align-items:center;gap:18px;padding:14px 30px 10px}
+  .mark{display:flex;flex-direction:column;align-items:center;line-height:1}
+  .mark small{font-size:8.5px;font-weight:800;letter-spacing:.14em;color:#00A651;margin-top:3px}
+  h1{margin:0;font-size:26px;letter-spacing:-.02em}
+  .head p{margin:2px 0 0;color:var(--muted);font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{background:#f6f9fc;text-align:left;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:9px 14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{padding-left:30px}
+  th:last-child,td:last-child{padding-right:30px;text-align:center;width:70px}
+  td{padding:5px 14px;border-bottom:1px solid #f1f5f9;vertical-align:middle;line-height:1.3}
+  tr:nth-child(even) td{background:#fcfdff}
+  td.cap{font-weight:800;width:20%}
+  td.prod{width:30%;color:#1e3a5f;font-size:13px}td.prod b{color:var(--blue)}td.prod code{background:#f1f5f9;border-radius:5px;padding:0 4px;font-size:11.5px;color:#334155}
+  td.desc{color:#334155}
+  td.desc small{color:#b06000;font-weight:700}
+  .tick{display:inline-flex;width:26px;height:26px;border-radius:50%;background:#e6f4ea;color:var(--ok);font-weight:900;font-size:15px;align-items:center;justify-content:center}
+  .foot{display:flex;justify-content:space-between;gap:16px;padding:10px 30px 14px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+  @media (max-width:760px){th:nth-child(3),td.desc{display:none}td.cap,td.prod{width:auto}}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="bar"></div>
+  <div class="head">
+    <div class="mark">
+      <svg width="59" height="44" viewBox="20 26 90 66" aria-label="Vi"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0066b3"/><stop offset="1" stop-color="#003d73"/></linearGradient><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#008a43"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><path d="M24 34 L48 88 L58 68 L41 34 Z" fill="url(#b)"/><path d="M51 88 L78 30 L92 30 L61 88 Z" fill="url(#g)"/><rect x="93" y="49" width="13" height="39" rx="6.5" fill="url(#b)"/><circle cx="99.5" cy="37" r="6.5" fill="url(#g)"/></svg>
+      <small>VEDANTA INTELLIGENCE</small>
+    </div>
+    <div>
+      <h1>Vi capabilities, and exactly what powers them</h1>
+      <p>Every capability below is working in the Vi demo today, on these Google models and services.</p>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Capability</th><th>Product offering</th><th>Description</th><th>Vi</th></tr></thead>
+    <tbody>
+      <tr><td class="cap">Multimodal understanding</td><td class="prod"><b>Gemini 4 Argon</b> (<code>gemini-4-argon</code>) on Vertex AI</td><td class="desc">Reads a photo, a video with sound, a machine's noise or a PDF in one request</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Vision</td><td class="prod"><b>Gemini 4 Argon</b> · vision</td><td class="desc">Recognises the machine and the faulty component, reads nameplates and QR tags, spots hazards</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Sound diagnosis</td><td class="prod"><b>Gemini 4 Argon</b> · audio</td><td class="desc">Hears grinding, knocking or squealing in the clip and links it to the part</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Vernacular, any Indian language</td><td class="prod"><b>Gemini 4 Argon</b> (understanding, answers, translation, language detection)</td><td class="desc">Answers in the worker's own language and script, by voice or text; 12 languages with checked SOP translations</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Real-time voice conversation</td><td class="prod"><b>Gemini 3.8 Live</b> (<code>gemini-3.8-live</code>) · Vertex AI Live API, asia-south1</td><td class="desc">First word in about 1 s, interrupt anytime, looks through the camera on request</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Natural spoken answers</td><td class="prod"><b>Gemini 3.8 Flash TTS</b> (<code>gemini-3.8-flash-tts</code>), voice <i>Achernar</i></td><td class="desc">Reads every answer aloud in a calm voice, in the worker's language</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Safety-verified answers</td><td class="prod"><b>Vertex AI Vector Search</b> (collection <code>vsi-knowledge</code>) + <b>Gemini Embedding 2</b> (3072-d)</td><td class="desc">Answers only from reviewed Vedanta SOP lines, each tappable to open at that line</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">SOP safety review</td><td class="prod"><b>Gemini 4 Carbon</b> (<code>gemini-4-carbon</code>) as the verifier</td><td class="desc">Every SOP line passed a safety review before Vi may cite it (6 SOPs verified)</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Step-by-step guidance</td><td class="prod"><b>Gemini 4 Argon</b> + verified SOP lines</td><td class="desc">Safety rules first, then one step at a time, spoken in the worker's language</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Institutional memory</td><td class="prod"><b>Cloud Firestore</b> (<code>vsi-ops</code>) + <b>Vertex AI Vector Search</b></td><td class="desc">Shows how it was fixed before; new fixes are saved when a job closes</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Live approvals</td><td class="prod"><b>Cloud Firestore</b> real-time listener + <b>Cloud Run</b> (server-sent events)</td><td class="desc">The worker's request reaches the boss within a second and is approved or rejected live</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Automatic reports</td><td class="prod"><b>Gemini 4 Argon</b> + <b>Cloud Firestore</b></td><td class="desc">Work completion, incident and shift reports write themselves, with SOP citations</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Document checks (back office)</td><td class="prod"><b>Gemini 4 Argon</b> (document reading) + Vi rules engine</td><td class="desc">Reads an invoice and checks rate, quantity, PF/ESI and duplicates <small>· synthetic invoices</small></td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Visual guides</td><td class="prod"><b>Gemini 3.1 Flash Image</b> (illustration) · <b>Gemini 3.8 Flash</b> (3D scene)</td><td class="desc">3D view and illustration of the machine, labelled as AI-generated</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Executive MIS &amp; analytics</td><td class="prod"><b>Cloud Firestore</b> + <b>BigQuery</b> (<code>vsi_silver</code> request events, timings)</td><td class="desc">Live counts per business vertical: waiting, approved, P1 open, decision time</td><td><span class="tick">✓</span></td></tr>
+      <tr><td class="cap">Secure hosting &amp; access</td><td class="prod"><b>Cloud Run</b> (asia-south1) + <b>Identity-Aware Proxy</b> · Cloud Build · Artifact Registry</td><td class="desc">Google sign-in only; runs inside Vedanta's Google Cloud project</td><td><span class="tick">✓</span></td></tr>
+    </tbody>
+  </table>
+  <div class="foot">
+    <span>Demo environment: synthetic Vedanta-style records; AI-generated samples are labelled on screen.</span>
+    <span>Weather: Open-Meteo (non-Google). Next phase: SAP PM / EHS and SCADA connectors, automatic email, audit log.</span>
+  </div>
+</div>
+</body>
+</html>

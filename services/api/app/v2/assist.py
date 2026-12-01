@@ -120,6 +120,11 @@ def _sop_context(demo_id: str | None, query: str) -> tuple[list[str], set[str]]:
 @router.post("/assist")
 def assist(req: AssistIn, request: Request) -> dict:
     v2._guard(request)
+    return assist_core(req)
+
+
+def assist_core(req: AssistIn) -> dict:
+    """Grounded conversational turn (shared by /api/v2/assist and the Vi front-end contract layer)."""
     if not req.text.strip() and not req.audio:
         raise HTTPException(400, "say or type something")
     started = time.time()

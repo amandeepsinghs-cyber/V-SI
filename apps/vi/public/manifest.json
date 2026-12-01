@@ -1,0 +1,16 @@
+{
+  "name": "Vi",
+  "short_name": "Vi",
+  "description": "Vi, the Vedanta Intelligence Agent for field workers. Any Indian language.",
+  "start_url": "/?mode=app",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#00529B",
+  "icons": [
+    {
+      "src": "/vedanta-vi-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

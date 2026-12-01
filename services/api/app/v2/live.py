@@ -32,6 +32,11 @@ MAX_S = int(os.environ.get("VSI_LIVE_MAX_S", "300"))
 VOICE = os.environ.get("VSI_LIVE_VOICE", "Achernar")  # calm, soft (D26); empty = model default
 
 
+VI_UI_NOTE = (" SCREEN NOTE: on this screen the camera is on only while the worker has the camera open (they tap the camera button). "
+              "If they ask you to look at something, call check_scene; if it says the camera is off, ask them to tap the camera button and "
+              "point it at the machine or area. Reports open from a link in the chat.")
+
+
 def _client():
     """ADC on Cloud Run (refresh is tested up front); locally falls back to the user's gcloud token."""
     from google import genai  # type: ignore
@@ -210,7 +215,7 @@ def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str
         except ValueError as e:
             return {"error": str(e)}
         return {"_report": rep, "reportId": rep["reportId"], "summary": rep["summary"], "recipient": rep["recipient"],
-                "say": "Tell the worker the report id and that it is on screen with an Email button."}
+                "say": "Tell the worker the report id and that it is ready on their screen."}
     if name == "get_request_status":
         recs = [v2.STORE.get(x) for x in reversed(mine)]
         return {"requests": [{"requestId": x["requestId"], "title": x["title"], "status": x["status"], "approver": x.get("approver"),
@@ -230,7 +235,7 @@ async def live_ws(ws: WebSocket) -> None:
 
     demo_id = ws.query_params.get("demoId") or "OPEN"
     speech = types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE))) if VOICE else None
-    cfg = types.LiveConnectConfig(response_modalities=["AUDIO"], system_instruction=system_instruction(demo_id),
+    cfg = types.LiveConnectConfig(response_modalities=["AUDIO"], system_instruction=system_instruction(demo_id) + (VI_UI_NOTE if ws.query_params.get("ui") == "vi" else ""),
                                   input_audio_transcription=types.AudioTranscriptionConfig(),
                                   output_audio_transcription=types.AudioTranscriptionConfig(), speech_config=speech, tools=_tools())
     mine: list[str] = []   # request ids raised by voice in this session

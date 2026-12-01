@@ -32,6 +32,10 @@ def test_v2_only_qa_passed_samples_offered() -> None:
         for s in demo["samples"]:
             if s.get("kind") in ("document", "photo"):  # invoices / OPEN sample photos are QA-checked separately
                 continue
+            if s.get("hero"):  # demo-screen clips: QA-passed, or accepted by the owner with an explicit label (I-31)
+                h = next(x for x in v2.hero_clips() if x["id"] == s["id"])
+                assert (h.get("qa") or {}).get("pass") or (h.get("acceptedBy") and h.get("label"))
+                continue
             m = next(x for x in v2.media() if x["id"] == s["id"])
             assert v2._usable(m)
 

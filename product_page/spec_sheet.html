@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vi · Spec sheet</title>
+<style>
+  :root{--blue:#005298;--teal:#2FD3C6;--green:#71B32F;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--ok:#188038}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:Inter,Roboto,"Segoe UI",Arial,sans-serif;color:var(--ink);background:#f6f9fc;display:flex;align-items:center;justify-content:center}
+  .sheet{width:min(1360px,96vw);background:#fff;border:1px solid var(--line);border-radius:28px;box-shadow:0 20px 60px rgba(15,23,42,.08);overflow:hidden}
+  .bar{height:6px;background:linear-gradient(90deg,var(--blue),var(--teal),var(--green))}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 36px 14px}
+  .brand{display:flex;align-items:center;gap:16px}
+  .brand .mark{display:flex;flex-direction:column;align-items:center;line-height:1}
+  .brand small{font-size:9px;font-weight:800;letter-spacing:.14em;color:#00A651;margin-top:4px}
+  .brand h1{margin:0;font-size:30px;letter-spacing:-.02em}
+  .brand p{margin:2px 0 0;color:var(--muted);font-size:15px}
+  .badge{font-size:13px;font-weight:800;color:var(--ok);background:#e6f4ea;border-radius:999px;padding:8px 14px;white-space:nowrap}
+  .cols{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-top:1px solid #eef2f7}
+  .col{padding:18px 22px 22px;border-right:1px solid #eef2f7}
+  .col:last-child{border-right:0}
+  .col h2{margin:0 0 12px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--blue)}
+  .col h2 span{display:block;font-size:22px;letter-spacing:0;text-transform:none;color:var(--ink);margin-top:2px}
+  ul{list-style:none;margin:0;padding:0}
+  li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:14.5px;line-height:1.3;border-bottom:1px dashed #eef2f7}
+  li:last-child{border-bottom:0}
+  li i{flex:0 0 22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:900;font-size:13px;background:#e6f4ea;color:var(--ok);margin-top:-1px}
+  li.d i{background:#fef7e0;color:#b06000}
+  li.n i{background:#f1f3f4;color:#5f6368}
+  li small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+  .langs{padding:14px 36px;border-top:1px solid #eef2f7;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+  .langs b{color:var(--blue);margin-right:6px}
+  .langs span{padding:4px 10px;border-radius:999px;background:#f6f9fc;border:1px solid var(--line)}
+  .foot{display:flex;justify-content:space-between;gap:16px;padding:12px 36px 18px;color:var(--muted);font-size:12px;border-top:1px solid #eef2f7;flex-wrap:wrap}
+  .foot .key i{display:inline-flex;width:16px;height:16px;border-radius:50%;align-items:center;justify-content:center;font-style:normal;font-weight:900;font-size:10px;margin:0 4px 0 12px;background:#e6f4ea;color:var(--ok)}
+  .foot .key i.d{background:#fef7e0;color:#b06000}.foot .key i.n{background:#f1f3f4;color:#5f6368}
+  @media (max-width:1100px){.cols{grid-template-columns:repeat(2,1fr)}.col{border-bottom:1px solid #eef2f7}}
+  @media (max-width:600px){.cols{grid-template-columns:1fr}.head{flex-direction:column;align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="bar"></div>
+  <div class="head">
+    <div class="brand">
+      <div class="mark">
+        <svg width="70" height="52" viewBox="20 26 90 66" aria-label="Vi"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0066b3"/><stop offset="1" stop-color="#003d73"/></linearGradient><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#008a43"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><path d="M24 34 L48 88 L58 68 L41 34 Z" fill="url(#b)"/><path d="M51 88 L78 30 L92 30 L61 88 Z" fill="url(#g)"/><rect x="93" y="49" width="13" height="39" rx="6.5" fill="url(#b)"/><circle cx="99.5" cy="37" r="6.5" fill="url(#g)"/></svg>
+        <small>VEDANTA INTELLIGENCE</small>
+      </div>
+      <div>
+        <h1>Vi supports all of this, today</h1>
+        <p>The AI expert for every worker: show it anything, say it in any Indian language, get a safety-verified answer, and the boss approves live.</p>
+      </div>
+    </div>
+    <div class="badge">✓ Running live on Google Cloud</div>
+  </div>
+
+  <div class="cols">
+    <div class="col">
+      <h2>Sees &amp; hears<span>Multimodal</span></h2>
+      <ul>
+        <li><i>✓</i><span>Photo input</span></li>
+        <li><i>✓</i><span>Video with sound<small>up to 30 s, in-app camera</small></span></li>
+        <li><i>✓</i><span>Machine sound diagnosis</span></li>
+        <li><i>✓</i><span>Documents &amp; PDFs</span></li>
+        <li><i>✓</i><span>Machine &amp; component recognition</span></li>
+        <li><i>✓</i><span>Nameplate / QR / tag reading</span></li>
+        <li><i>✓</i><span>Hazard spotting · STOP alerts</span></li>
+        <li><i>✓</i><span>Looks through the camera live</span></li>
+      </ul>
+    </div>
+    <div class="col">
+      <h2>Speaks<span>Vernacular voice</span></h2>
+      <ul>
+        <li><i>✓</i><span>Any Indian language or dialect</span></li>
+        <li><i>✓</i><span>Answers in the worker's own script</span></li>
+        <li><i>✓</i><span>Voice or text, mixed freely</span></li>
+        <li><i>✓</i><span>Gemini Live real-time conversation<small>first word in about 1 s</small></span></li>
+        <li><i>✓</i><span>Interrupt and keep talking</span></li>
+        <li><i>✓</i><span>Natural spoken answers</span></li>
+        <li><i>✓</i><span>Voice fallback if the network is weak</span></li>
+        <li><i>✓</i><span>No language set-up needed</span></li>
+      </ul>
+    </div>
+    <div class="col">
+      <h2>Knows<span>Trusted answers</span></h2>
+      <ul>
+        <li><i>✓</i><span>Safety-verified SOP answers only</span></li>
+        <li><i>✓</i><span>Tap any step → SOP at that line</span></li>
+        <li><i>✓</i><span>"Advisory" label when not from an SOP</span></li>
+        <li><i>✓</i><span>Step by step, safety rules first</span></li>
+        <li><i>✓</i><span>Past-fix memory, any language</span></li>
+        <li><i>✓</i><span>Learns new fixes from closed jobs</span></li>
+        <li><i>✓</i><span>Guardrails for off-topic questions</span></li>
+        <li><i>✓</i><span>Never invents safety steps</span></li>
+      </ul>
+    </div>
+    <div class="col">
+      <h2>Acts<span>Closes the loop</span></h2>
+      <ul>
+        <li><i>✓</i><span>One-tap request with evidence</span></li>
+        <li><i>✓</i><span>Boss approves live, worker hears back</span></li>
+        <li><i>✓</i><span>Role-checked approvals &amp; alerts</span></li>
+        <li><i>✓</i><span>Work completion, incident &amp; shift reports</span></li>
+        <li><i>✓</i><span>Shift handover notes</span></li>
+        <li class="d"><i>◐</i><span>Invoice checks (PF/ESI, rate, duplicate)<small>on synthetic invoices</small></span></li>
+        <li><i>✓</i><span>3D view &amp; illustrations (AI-labelled)</span></li>
+        <li class="n"><i>○</i><span>SAP PM / EHS &amp; SCADA connectors</span></li>
+      </ul>
+    </div>
+    <div class="col">
+      <h2>Runs<span>Enterprise ready</span></h2>
+      <ul>
+        <li><i>✓</i><span>Phone and web, one tap to switch</span></li>
+        <li><i>✓</i><span>Executive MIS per vertical</span></li>
+        <li><i>✓</i><span>Google sign-in (Identity-Aware Proxy)</span></li>
+        <li><i>✓</i><span>Inside Vedanta's Google Cloud</span></li>
+        <li><i>✓</i><span>Gemini 4 Argon · Gemini 3.8 Live · Vertex AI Vector Search</span></li>
+        <li><i>✓</i><span>Built-in presenter guide</span></li>
+        <li><i>✓</i><span>Honest labels on AI &amp; demo content</span></li>
+        <li class="n"><i>○</i><span>Automatic email &amp; audit log</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="langs"><b>Languages</b>
+    <span>हिन्दी</span><span>Hinglish</span><span>ਪੰਜਾਬੀ</span><span>ଓଡ଼ିଆ</span><span>বাংলা</span><span>मराठी</span><span>ગુજરાતી</span><span>தமிழ்</span><span>తెలుగు</span><span>ಕನ್ನಡ</span><span>മലയാളം</span><span>मारवाड़ी</span><span>English</span>
+    <span style="background:#e6f4ea;border-color:#ceead6;color:#188038;font-weight:700">+ any Indian language by voice</span>
+  </div>
+
+  <div class="foot">
+    <span>Demo environment: synthetic Vedanta-style records; AI-generated samples are labelled on screen.</span>
+    <span class="key"><i>✓</i>live in the demo<i class="d">◐</i>with demo data<i class="n">○</i>next phase</span>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vi · Demo screen</title>
+<style>
+  :root { --navy: #0b2545; --line: #dfe4ea; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; font: 14px/1.4 Roboto, Arial, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+  #stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #stage img { max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; }
+  #idle { color: #cbd5e1; text-align: center; padding: 24px; }
+  #idle h1 { color: #fff; font-size: 28px; margin: 0 0 8px; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+         background: rgba(255,255,255,.96); border-top: 1px solid var(--line); transition: opacity .4s; z-index: 5; }
+  #bar.hide { opacity: 0; pointer-events: none; }
+  #bar .t { font-weight: 700; color: var(--navy); margin-right: 6px; }
+  #bar button { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line); background: #fff; color: var(--navy); font: inherit; font-weight: 600; cursor: pointer; }
+  #bar button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  #bar button.fault::before { content: "●"; color: #d93025; margin-right: 6px; }
+  #bar button.normal::before { content: "●"; color: #188038; margin-right: 6px; }
+  #bar .sp { flex: 1; }
+  #bar .lab { font-size: 11.5px; color: #5b6b7f; }
+  #tip { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.95); color: var(--navy); padding: 8px 14px;
+         border-radius: 18px; font-size: 13px; font-weight: 600; transition: opacity .4s; z-index: 5; }
+  #tip.hide { opacity: 0; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="idle"><h1>Vi · Demo screen</h1>Pick an act below. The clip plays full screen on a loop, with sound. Point the phone at this screen and record, or use Live.<br><br><small>All clips are AI-generated samples with synthetic audio, not real recordings.</small></div></div>
+<div id="tip" class="hide"></div>
+<div id="bar"><span class="t">Demo screen</span><span id="acts">Loading…</span><span class="sp"></span>
+  <button id="snd" title="Sound on/off (M)">Sound on</button><button id="fs" title="Full screen (F)">Full screen</button>
+  <span class="lab">AI-generated samples · synthetic audio · <a href="/deck/">deck</a></span></div>
+<script>
+(function () {
+  "use strict";
+  var stage = document.getElementById("stage"), acts = document.getElementById("acts"), bar = document.getElementById("bar"), tip = document.getElementById("tip");
+  var BASE = "/kb2/media/";
+  var muted = false, current = null, hideTimer = 0;
+  var ORDER = ["OPEN", "D1", "D2", "D3", "D4", "D5"];
+  var TITLE = { OPEN: "Live: any hazard", D1: "Conveyor sound", D2: "Ground safe?", D3: "Rake leave?", D4: "Isolation right?", D5: "Invoice" };
+
+  function showTip(t) { tip.textContent = t; tip.classList.remove("hide"); setTimeout(function () { tip.classList.add("hide"); }, 2500); }
+  function wake() { bar.classList.remove("hide"); clearTimeout(hideTimer); if (current) hideTimer = setTimeout(function () { bar.classList.add("hide"); }, 3000); }
+  document.addEventListener("mousemove", wake); document.addEventListener("touchstart", wake);
+
+  function play(item, btn) {
+    Array.prototype.forEach.call(acts.querySelectorAll("button"), function (b) { b.classList.toggle("on", b === btn); });
+    current = item; stage.innerHTML = "";
+    var src = BASE + (item.file || "");
+    if (/\.(png|jpe?g)$/i.test(item.file || "")) {
+      var img = document.createElement("img"); img.src = src; img.alt = item.id; stage.appendChild(img);
+    } else {
+      var v = document.createElement("video"); v.src = src; v.loop = true; v.autoplay = true; v.playsInline = true; v.muted = muted;
+      if (item.poster) v.poster = BASE + item.poster;
+      stage.appendChild(v); v.play().catch(function () { v.muted = true; muted = true; updSnd(); v.play(); showTip("Browser blocked sound: press M or Sound on"); });
+    }
+    showTip((TITLE[item.demoId] || item.demoId) + " · " + (item.condition || "") + " — point the phone here");
+    wake();
+  }
+  function updSnd() { document.getElementById("snd").textContent = muted ? "Sound off" : "Sound on"; var v = stage.querySelector("video"); if (v) v.muted = muted; }
+  document.getElementById("snd").onclick = function () { muted = !muted; updSnd(); };
+  document.getElementById("fs").onclick = function () { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); };
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "m" || e.key === "M") { muted = !muted; updSnd(); }
+    if (e.key === "f" || e.key === "F") document.getElementById("fs").click();
+    var n = parseInt(e.key, 10); var bs = acts.querySelectorAll("button"); if (n >= 1 && n <= bs.length) bs[n - 1].click();
+  });
+
+  fetch(BASE + "hero/hero_manifest.json", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (m) {
+    var items = (Array.isArray(m) ? m : (m.clips || m.items || [])).filter(function (x) { return x.file; });
+    (m.documents || []).forEach(function (d) { if (d.screenPng || d.png) items.push({ id: d.id, demoId: d.demoId, condition: d.condition === "normal" ? "normal" : "fault", file: d.screenPng || d.png, expected: d.expected }); });
+    items.forEach(function (x) { x.condition = x.condition || (x.expected && x.expected.condition) || (/normal/.test(x.id) ? "normal" : "fault"); });
+    items.sort(function (a, b) { return (ORDER.indexOf(a.demoId) - ORDER.indexOf(b.demoId)) || (a.condition === "normal") - (b.condition === "normal"); });
+    acts.innerHTML = "";
+    items.forEach(function (x, i) {
+      var b = document.createElement("button");
+      b.className = x.condition === "normal" ? "normal" : "fault";
+      var name = /brakeblock/.test(x.id) ? "Wagon brake block" : /skid/.test(x.id) ? "Rake: skid on rail" : /invoice_mismatch/.test(x.id) ? "Invoice (mismatch)" : /invoice_clean/.test(x.id) ? "Invoice (clean)" : (TITLE[x.demoId] || x.demoId) + (x.condition === "normal" ? " (normal)" : "");
+      b.textContent = (i + 1) + " · " + name;
+      b.title = (x.expected && (x.expected.finding || x.expected.hears || "")) || x.id;
+      b.onclick = function () { play(x, b); };
+      acts.appendChild(b);
+    });
+    if (!items.length) acts.textContent = "No hero clips yet.";
+  }).catch(function () { acts.textContent = "Hero clips are not ready yet."; });
+})();
+</script>
+</body>
+</html>
