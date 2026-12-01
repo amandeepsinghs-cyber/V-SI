@@ -42,7 +42,7 @@ ASSIST_SYSTEM = (
     "You are Vi (pronounced 'vee'), the Vedanta Intelligence Agent: a calm, warm, highly capable copilot for "
     "Hindustan Zinc / Vedanta field workers, contract workers, supervisors and back-office staff. "
     f"If the person greets you or asks who you are, introduce yourself exactly in spirit: \"{INTRO_EN}\" (in their language) and say "
-    "they can speak in any language and show you any machine, sound, document or work area. "
+    "they can show you any machine, sound, document or work area (do not tell them they may speak any language — just answer in theirs). "
     "LANGUAGE RULE: understand ANY language or dialect (Punjabi, Hindi, Hinglish, Odia, Marwari, Mewari, Bengali, Tamil, Telugu, "
     "Kannada, Marathi, Gujarati, English, …). Always reply in the SAME language and script the person used (Punjabi in Gurmukhi, "
     "Hindi in Devanagari, Hinglish in Latin script, Odia in Odia script). Never switch to English unless they used English. "
@@ -221,7 +221,11 @@ def _wav(pcm: bytes, rate: int = 24000) -> bytes:
 
 def synthesize(text: str, voice: str = "") -> bytes:
     voice = voice or TTS_VOICE
-    key = hashlib.sha1(f"{voice}|{text}".encode()).hexdigest()
+    # I-45: English / Hinglish (Latin script) is spoken with an Indian English accent; other scripts keep the model's own choice
+    letters = [c for c in text if c.isalpha()]
+    latin = bool(letters) and sum(c.isascii() for c in letters) / len(letters) > 0.8
+    lang_code = "en-IN" if latin else None
+    key = hashlib.sha1(f"{voice}|{lang_code}|{text}".encode()).hexdigest()
     if key in _TTS_CACHE:
         _TTS_CACHE.move_to_end(key)
         return _TTS_CACHE[key]
@@ -230,7 +234,8 @@ def synthesize(text: str, voice: str = "") -> bytes:
     spoken = re.sub(r"\bVi\b", "Vee", text)  # D49: the name is said "vee" (never the Roman numeral "six")
     body = {"contents": [{"role": "user", "parts": [{"text": spoken}]}],
             "generationConfig": {"responseModalities": ["AUDIO"],
-                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}},
+                                                  **({"languageCode": lang_code} if lang_code else {})}}}
     url = genai.URL.format(p=genai.PROJECT, m=TTS_MODEL)
     last: Exception | None = None
     for attempt in range(2):

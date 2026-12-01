@@ -30,6 +30,7 @@ LIVE_MODEL = os.environ.get("VSI_LIVE_MODEL", "gemini-3.8-live")
 LIVE_REGION = os.environ.get("VSI_LIVE_REGION", "asia-south1")
 MAX_S = int(os.environ.get("VSI_LIVE_MAX_S", "300"))
 VOICE = os.environ.get("VSI_LIVE_VOICE", "Achernar")  # calm, soft (D26); empty = model default
+LIVE_LANG_CODE = os.environ.get("VSI_LIVE_LANG_CODE", "en-IN")  # I-45 Indian English accent; "" = model default
 
 
 VI_UI_NOTE = (" SCREEN NOTE: on this screen the camera is on only while the worker has the camera open (they tap the camera button). "
@@ -225,12 +226,19 @@ def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str
     return {"error": f"unknown tool {name}"}
 
 
+ACCENT_NOTE = (" ACCENT (sound only, I-45): whenever you speak English words, pronounce them with a natural Indian English accent — Indian "
+               "pronunciation, rhythm and intonation, like an Indian engineer — never an American or British accent. This changes only how you "
+               "sound: keep answering in exactly the language and script the worker used (Hindi in Devanagari stays Hindi in Devanagari).")
+
+
 def live_config(types, demo_id: str, ui: str | None, handle: str | None):
     """Live session config. P1 (merge.md): session resumption + context-window compression so a session survives a
     server GoAway or a network drop and long conversations are not cut at the context limit."""
-    speech = types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE))) if VOICE else None
+    # I-45: en-IN gives English an Indian accent; tested to keep Hindi / Punjabi answers in their own language and script
+    speech = types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE)) if VOICE else None,
+                                language_code=LIVE_LANG_CODE or None)
     return types.LiveConnectConfig(
-        response_modalities=["AUDIO"], system_instruction=system_instruction(demo_id) + (VI_UI_NOTE if ui == "vi" else ""),
+        response_modalities=["AUDIO"], system_instruction=system_instruction(demo_id) + (VI_UI_NOTE if ui == "vi" else "") + ACCENT_NOTE,
         input_audio_transcription=types.AudioTranscriptionConfig(), output_audio_transcription=types.AudioTranscriptionConfig(),
         speech_config=speech, tools=_tools(),
         session_resumption=types.SessionResumptionConfig(handle=handle),
@@ -412,7 +420,7 @@ async def live_ws(ws: WebSocket) -> None:
                         if not resume_handle and ws.query_params.get("greet", "1") != "0":  # D28: Vi introduces itself once
                             await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
                                 "[session start] Greet the worker now in one or two short, warm sentences: \"Hello, I am Vi, your Vedanta Intelligence "
-                                "Agent. Please tell me how I can help.\" Add that they can speak in any language. Then wait for them."))]),
+                                "Agent. Please tell me how I can help.\" Say it in a warm Indian English accent. Do not add anything about languages. Then wait for them."))]),
                                 turn_complete=True)
                     else:
                         await ws.send_text(json.dumps({"type": "status", "status": "resumed"}))
