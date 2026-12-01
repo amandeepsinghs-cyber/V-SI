@@ -52,7 +52,10 @@ const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL', n, String(i).sli
   live = await p.evaluate(() => document.body.innerText);
   ok('Live: Punjabi speech heard and answered', /[\u0A00-\u0A7F]{4,}|Sat Sri Akal|\bji\b/i.test(live), live.slice(-300).replace(/\n/g, ' | '));
   await p.screenshot({ path: OUT + 'web_3_live.png' });
-  await p.locator('button[title="End live voice"]').last().click({ force: true }); await p.waitForTimeout(600);
+  // P7: Live opens full-screen Live mode; its End button ends Live
+  if (await p.locator('.vi-live-end').count()) await p.click('.vi-live-end');
+  else await p.locator('button[title="End live voice"]').last().click({ force: true });
+  await p.waitForTimeout(600);
   ok('Live ends on tap', await p.locator('button[title="End live voice"]').count() === 0);
   ok('no page errors', errs.length === 0, JSON.stringify(errs));
   await b.close();

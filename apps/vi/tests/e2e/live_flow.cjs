@@ -56,7 +56,9 @@ const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL'
   ok('P1: Live still on after reconnect', (await p.locator('button[title="End live voice"]').count()) > 0);
   await p.screenshot({ path: SHOTS + 'live_1_reconnected.png' });
 
-  // P2: open the camera during Live → camera on; close it → camera off
+  // P2: open the camera sheet during Live → camera on; close it → camera off (P7: minimise Live mode to reach the chat first)
+  if (await p.locator('.vi-live-min').count()) await p.click('.vi-live-min');
+  await p.waitForTimeout(3500); // Live mode's camera stops → after ~2 s Vi is told the camera is off
   sent.length = 0;
   await p.click('button[aria-label="Show Vi something"]');
   await p.click('.vi-capture-photo');

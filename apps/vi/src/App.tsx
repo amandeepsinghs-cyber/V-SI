@@ -255,6 +255,7 @@ export const App: React.FC = () => {
   }, []);
 
   // ── I-30 offline: outbox (captures waiting for network), field pack, online state ──
+  const [liveSpeaking, setLiveSpeaking] = useState(false); // P7 Live mode orb
   const [offlineNow, setOfflineNow] = useState(isOffline());
   const [simOffline, setSimOffline] = useState(simulatedOffline());
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
@@ -582,6 +583,7 @@ export const App: React.FC = () => {
             setLiveCaption('');
             setSignalBanner('Live voice reconnected. Vi still remembers the conversation; carry on.');
           }
+          setLiveSpeaking(st === 'speaking');
           if (st === 'live' || st === 'speaking') {
             if (!wasLive) setLiveCaption('');
             wasLive = true;
@@ -777,6 +779,7 @@ export const App: React.FC = () => {
             onConfirmTicket={handleConfirmTicket}
             onUploadMedia={handleUploadMedia}
             offline={offlineProps}
+            liveSpeaking={liveSpeaking}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}
@@ -832,6 +835,7 @@ export const App: React.FC = () => {
             onConfirmTicket={handleConfirmTicket}
             onUploadMedia={handleUploadMedia}
             offline={offlineProps}
+            liveSpeaking={liveSpeaking}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}
@@ -995,6 +999,7 @@ export const App: React.FC = () => {
                   onConfirmTicket={handleConfirmTicket}
                   onUploadMedia={handleUploadMedia}
                   offline={offlineProps}
+                  liveSpeaking={liveSpeaking}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}
@@ -1064,6 +1069,7 @@ export const App: React.FC = () => {
                 onConfirmTicket={handleConfirmTicket}
                 onUploadMedia={handleUploadMedia}
                 offline={offlineProps}
+                liveSpeaking={liveSpeaking}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}

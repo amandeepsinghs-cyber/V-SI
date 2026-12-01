@@ -85,6 +85,7 @@ const waitAnswer = async (p, before, ms = 90000) => { const t = Date.now(); whil
   await p.click('button[title="New Voice Chat"]');
   await p.locator('button[title="Tap to speak"]').last().click();
   await p.waitForSelector('button[title="End live voice"]', { timeout: 15000 });
+  if (await p.locator('.vi-live-min').count()) { await p.click('.vi-live-min'); await p.waitForTimeout(600); } // P7: back to chat, Live keeps running
   await p.waitForTimeout(3000);
   await p.click('button[aria-label="Show Vi something"]', { force: true }); await p.click('.vi-capture-video');
   await p.waitForFunction(() => { const v = document.querySelector('.vi-viewfinder'); return v && v.videoWidth > 0; }, null, { timeout: 15000 });

@@ -38,11 +38,18 @@ VI_UI_NOTE = (" SCREEN NOTE: on this screen the camera is on only while the work
               "point it at the machine or area. Reports open from a link in the chat.")
 
 
-def _client():
-    """ADC on Cloud Run (refresh is tested up front); locally falls back to the user's gcloud token."""
+def _client(fresh_token: bool = False):
+    """ADC on Cloud Run (refresh is tested up front); locally falls back to the user's gcloud token
+    (fresh_token=True re-reads it: used when a reconnect failed, e.g. the cached token expired)."""
     from google import genai  # type: ignore
 
     from app.v2.store import _credentials
+
+    if fresh_token:
+        try:
+            g.token(force=True)
+        except Exception:  # noqa: BLE001
+            pass
 
     return genai.Client(vertexai=True, project=g.PROJECT, location=LIVE_REGION, credentials=_credentials())
 
@@ -412,7 +419,7 @@ async def live_ws(ws: WebSocket) -> None:
             if ever_connected:
                 await ws.send_text(json.dumps({"type": "status", "status": "reconnecting"}))
             try:
-                async with _client().aio.live.connect(model=LIVE_MODEL, config=live_config(types, demo_id, ui, state["handle"])) as session:
+                async with _client(fresh_token=failures > 0).aio.live.connect(model=LIVE_MODEL, config=live_config(types, demo_id, ui, state["handle"])) as session:
                     failures = 0
                     if not ever_connected:
                         await ws.send_text(json.dumps({"type": "ready", "model": LIVE_MODEL, "region": LIVE_REGION, "voice": VOICE or "default",

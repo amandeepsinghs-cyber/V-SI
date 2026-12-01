@@ -35,6 +35,7 @@ import { MachineSheet, MisPanel, PastFixLibrary } from './OpsViews';
 import { GuideCard } from './GuideCard';
 import { FieldPackView, OfflineStrip, OutboxCards, type OfflineProps } from './OfflineViews';
 import { UrgentAlert } from './UrgentAlert';
+import { LiveMode } from './LiveMode';
 import { setSimulatedOffline } from '../platform/offline';
 import { DemoGuide, type DemoAction } from '../studio/DemoGuide';
 import { api } from '../platform/api';
@@ -93,6 +94,8 @@ interface Props {
   onSelectGuideAction: (action: string) => void;
   /** I-30: offline state, waiting captures and the worker's offline pack */
   offline?: OfflineProps;
+  /** P7: Vi is speaking (Live mode orb) */
+  liveSpeaking?: boolean;
 }
 
 // Example questions only. Vi understands any Indian language; nothing here fixes a language (D43).
@@ -183,6 +186,7 @@ function deriveSessionMeta(sess: ChatSession) {
  */
 export const MobileApp: React.FC<Props> = ({
   offline,
+  liveSpeaking = false,
   user,
   directoryProfile,
   personas,
@@ -303,6 +307,11 @@ export const MobileApp: React.FC<Props> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const visibleMessages = messages.filter((m) => m.intent !== 'welcome');
+  // P7: full-screen Live mode opens whenever Live starts; "Chat" minimises it while Live keeps running
+  const [liveModeOpen, setLiveModeOpen] = useState(true);
+  useEffect(() => {
+    if (micActive) setLiveModeOpen(true);
+  }, [micActive]);
   const inJourney = visibleMessages.length > 0 || uploadedPreview !== null || sending || (offline?.outbox.length ?? 0) > 0;
 
   // Sessions with at least 1 real turn, newest first
@@ -718,6 +727,14 @@ export const MobileApp: React.FC<Props> = ({
         </button>
       </div>
 
+      {micActive && liveModeOpen && (
+        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} />
+      )}
+      {micActive && !liveModeOpen && (
+        <button onClick={() => setLiveModeOpen(true)} className="vi-live-pill mx-4 mb-1 px-3 py-1.5 rounded-full bg-[#e8f0fe] border border-[#bfdbfe] text-[#1a56db] text-[11px] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
+          <span className="w-2 h-2 rounded-full bg-[#d93025] animate-pulse" /> Live is on · tap to open Live mode
+        </button>
+      )}
       <OfflineStrip o={offline} onOpenPack={() => { setDrawerView('offline'); setDrawerOpen(false); }} />
       <UrgentAlert user={user} tickets={tickets} onOpen={() => { setDrawerView('tickets'); setDrawerOpen(false); }} />
 

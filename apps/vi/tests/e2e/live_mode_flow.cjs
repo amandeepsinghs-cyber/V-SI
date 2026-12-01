@@ -1,0 +1,71 @@
+// merge.md P7 gate: full-screen Live mode. Run: VSI_BASE=http://127.0.0.1:8080 node live_mode_flow.cjs
+// Optional: VSI_BEARER, VI_FIXTURES (fake_mic_pa.wav, fake_cam_conveyor.y4m), CHROME_PATH, VI_SHOTS.
+const path = require('path');
+const os = require('os');
+const FIX = process.env.VI_FIXTURES || path.join(os.tmpdir(), 'vi_fixtures');
+const SHOTS = (process.env.VI_SHOTS || path.join(os.tmpdir(), 'vi_shots')) + '/';
+require('fs').mkdirSync(SHOTS, { recursive: true });
+let pw;
+try { pw = require('playwright-core'); } catch { pw = require(path.join(__dirname, '../../../web/node_modules/playwright-core')); }
+const { chromium } = pw;
+const BASE = process.env.VSI_BASE ?? 'http://127.0.0.1:8080';
+const AUTH = process.env.VSI_BEARER ? { extraHTTPHeaders: { Authorization: `Bearer ${process.env.VSI_BEARER}` } } : {};
+const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL', n, String(i).slice(0, 200)); if (!c) fails.push(n); };
+
+async function run(b, label, viewport, url) {
+  const ctx = await b.newContext({ viewport, permissions: ['microphone', 'camera'], ...AUTH });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+  const sent = [];
+  p.on('websocket', (ws) => { if (/\/api\/v2\/live\/ws/.test(ws.url())) ws.on('framesent', (f) => { if (typeof f.payload === 'string') sent.push(f.payload.slice(0, 40)); }); });
+  await p.goto(BASE + url);
+  if (/view=web/.test(url)) await p.locator('button:has-text("Mill & conveyor operator"):has-text("Worker")').first().click();
+  await p.waitForSelector('input[placeholder^="Ask Vi"]', { timeout: 20000 });
+  await p.locator('button[title="Tap to speak"]').last().click();
+  const mode = p.locator('.vi-live-mode');
+  await mode.waitFor({ timeout: 15000 }).catch(() => {});
+  ok(`${label}: Live mode opens when Live starts`, (await mode.count()) === 1);
+  await p.waitForFunction(() => { const v = document.querySelector('.vi-live-preview'); return v && v.videoWidth > 0; }, null, { timeout: 15000 }).catch(() => {});
+  ok(`${label}: camera preview shows video`, await p.evaluate(() => (document.querySelector('.vi-live-preview') || {}).videoWidth > 0));
+  await p.waitForTimeout(4500);
+  const frames = sent.filter((s) => s.startsWith('{"type":"frame"')).length;
+  ok(`${label}: frames flow to Live while the camera is on`, frames >= 2, `${frames} frames`);
+  ok(`${label}: Vi is told the camera is on`, sent.some((s) => s.startsWith('{"type":"camera","on":true')));
+  // fit: every control visible and inside the viewport
+  const boxes = await p.evaluate(() => ['.vi-live-cam', '.vi-live-flip', '.vi-live-min', '.vi-live-end'].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom] : null; }));
+  const vw = viewport.width, vh = viewport.height;
+  ok(`${label}: all 4 controls fit on screen`, boxes.every((r) => r && r[0] >= 0 && r[1] >= 0 && r[2] <= vw && r[3] <= vh), JSON.stringify(boxes));
+  ok(`${label}: no horizontal scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await p.screenshot({ path: SHOTS + `live_mode_${label}_1_camera.png` });
+  // flip
+  const before = await mode.getAttribute('data-facing');
+  await p.click('.vi-live-flip'); await p.waitForTimeout(800);
+  ok(`${label}: flip switches the camera`, (await mode.getAttribute('data-facing')) !== before);
+  // camera off → told + frames stop
+  await p.click('.vi-live-cam'); await p.waitForTimeout(3500);
+  ok(`${label}: Vi is told the camera is off`, sent.some((s) => s.startsWith('{"type":"camera","on":false')));
+  const n1 = sent.filter((s) => s.startsWith('{"type":"frame"')).length; await p.waitForTimeout(2500);
+  const n2 = sent.filter((s) => s.startsWith('{"type":"frame"')).length;
+  ok(`${label}: no frames while the camera is off`, n2 === n1, `${n1} → ${n2}`);
+  ok(`${label}: light screen with the camera off (no video element)`, (await p.locator('.vi-live-preview').count()) === 0 && (await mode.getAttribute('data-camera')) === 'off');
+  await p.screenshot({ path: SHOTS + `live_mode_${label}_2_nocamera.png` });
+  // minimise → Live still on → pill reopens
+  await p.click('.vi-live-min'); await p.waitForTimeout(600);
+  ok(`${label}: Chat minimises Live mode`, (await mode.count()) === 0);
+  ok(`${label}: Live keeps running (pill shown)`, (await p.locator('.vi-live-pill').count()) === 1);
+  await p.click('.vi-live-pill'); await p.waitForTimeout(600);
+  ok(`${label}: pill reopens Live mode`, (await mode.count()) === 1);
+  // end
+  await p.click('.vi-live-end'); await p.waitForTimeout(1200);
+  ok(`${label}: End closes Live`, (await mode.count()) === 0 && (await p.locator('.vi-live-pill').count()) === 0);
+  ok(`${label}: no page errors`, errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${FIX}/fake_mic_pa.wav`, `--use-file-for-fake-video-capture=${FIX}/fake_cam_conveyor.y4m`, '--autoplay-policy=no-user-gesture-required'] });
+  await run(b, 'phone', { width: 412, height: 915 }, '/?persona=P07');
+  await run(b, 'web', { width: 1440, height: 900 }, '/?view=web');
+  console.log('RESULT', fails.length ? `FAILED ${fails.length}: ${fails.join(', ')}` : 'ALL PASS');
+  await b.close();
+  process.exit(fails.length ? 1 : 0);
+})();
