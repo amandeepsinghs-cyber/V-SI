@@ -25,6 +25,7 @@ def test_five_persona_journeys_with_every_feature() -> None:
 def test_journey_references_exist_and_are_verified() -> None:
     k = v2.kb()
     media_ids = {m["id"] for m in v2.media() if v2._usable(m)}
+    media_ids |= {h["id"] for h in v2.hero_clips() if (h.get("qa") or {}).get("pass") or h.get("acceptedBy")}  # 24 s hero clips (I-41)
     invoices = {i["invoiceId"] for i in v2.commercial()["invoices"]}
     drona = {d["cardId"] for d in k["drona"]}
     for j in journeys.journeys_data():
