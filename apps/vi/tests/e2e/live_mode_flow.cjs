@@ -28,6 +28,19 @@ async function run(b, label, viewport, url) {
   await p.waitForTimeout(2500);
   ok(`${label}: mic starts Live with the camera OFF`, (await mode.getAttribute('data-camera')) === 'off' && (await p.locator('.vi-live-preview').count()) === 0);
   ok(`${label}: no frames sent while the camera is off`, !sent.some((s) => s.startsWith('{"type":"frame"')));
+  // I-49: orb in Vedanta colours (blue → green gradient)
+  const orbBg = await p.evaluate(() => getComputedStyle(document.querySelector('.vi-live-orb')).backgroundImage);
+  ok(`${label}: orb uses the Vedanta blue/green gradient`, /rgb\(0, 102, 179\)/.test(orbBg) && /rgb\(0, 138, 67\)|rgb\(34, 197, 94\)/.test(orbBg), orbBg.slice(0, 120));
+  // I-49: both sides as text — what the worker said (fake Punjabi mic) and what Vi says
+  let you = '', vi = '';
+  for (let i = 0; i < 40 && !(you && vi); i++) {
+    await p.waitForTimeout(1000);
+    you = (await p.locator('.vi-live-you').count()) ? await p.locator('.vi-live-you').first().innerText() : you;
+    vi = (await p.locator('.vi-live-vi').count()) ? await p.locator('.vi-live-vi').first().innerText() : vi;
+  }
+  ok(`${label}: worker's words shown as text`, you.replace(/^\S+\s*/, '').trim().length > 2, you.replace(/\n/g, ' '));
+  ok(`${label}: Vi's words shown as text`, vi.replace(/^Vi\s*/, '').trim().length > 2, vi.replace(/\n/g, ' '));
+  await p.screenshot({ path: SHOTS + `live_mode_${label}_0_voice.png` });
   // the camera button in Live mode turns it on
   await p.click('.vi-live-cam');
   await p.waitForFunction(() => { const v = document.querySelector('.vi-live-preview'); return v && v.videoWidth > 0; }, null, { timeout: 15000 }).catch(() => {});

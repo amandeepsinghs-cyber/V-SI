@@ -13,7 +13,14 @@ export const LiveMode: React.FC<{
   onMinimise: () => void;
   /** I-48: the mic starts Live with the camera OFF; camera menu → Live bumps this to turn the camera on. */
   cameraRequest?: number;
-}> = ({ caption, speaking, onEnd, onMinimise, cameraRequest = 0 }) => {
+  /** I-49: the current exchange as text — what the worker said and what Vi says */
+  turn?: { user: string; model: string };
+  firstName?: string;
+}> = ({ caption, speaking, onEnd, onMinimise, cameraRequest = 0, turn = { user: '', model: '' }, firstName = 'You' }) => {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  }, [turn.user, turn.model]);
   const [cameraOn, setCameraOn] = useState(cameraRequest > 0);
   useEffect(() => {
     if (cameraRequest > 0) setCameraOn(true);
@@ -89,17 +96,26 @@ export const LiveMode: React.FC<{
 
       {/* centre: orb (smaller over the camera so the view stays clear) */}
       <div className="relative z-10 flex-1 flex items-center justify-center">
-        <div
-          className={`vi-live-orb rounded-full transition-all duration-300 ${cameraOn ? 'w-20 h-20 opacity-90' : 'w-40 h-40'} ${speaking ? 'scale-110' : 'scale-100'}`}
-          style={{ background: 'radial-gradient(circle at 35% 30%, #8ab4f8, #4285f4 45%, #a142f4 75%, #24c1e0)', boxShadow: speaking ? '0 0 60px rgba(66,133,244,0.55)' : '0 0 28px rgba(66,133,244,0.35)', animation: 'pulse 2.4s ease-in-out infinite' }}
-        />
+        <div className={`vi-live-orb vi-vedanta-orb transition-all duration-300 ${cameraOn ? 'w-20 h-20 opacity-95' : 'w-40 h-40'} ${speaking ? 'speaking' : ''}`} />
       </div>
 
-      {/* captions */}
-      <div className="relative z-10 px-4 pb-3 min-h-[64px] flex items-end justify-center">
-        {(caption || camError) && (
-          <div className="vi-live-caption max-w-[92%] text-center text-[13px] leading-snug font-semibold text-[#0b2545] bg-white/92 rounded-2xl px-4 py-2 shadow-sm">
+      {/* I-49: both sides as text — what the worker said (right) and what Vi says (left) */}
+      <div ref={scrollRef} className="vi-live-transcript relative z-10 px-4 pb-3 max-h-[38%] overflow-y-auto flex flex-col gap-2">
+        {(camError || (caption && !turn.user && !turn.model)) && (
+          <div className="vi-live-caption self-center max-w-[92%] text-center text-[12.5px] leading-snug font-semibold text-[#0b2545] bg-white/92 rounded-2xl px-4 py-2 shadow-sm">
             {camError || caption}
+          </div>
+        )}
+        {turn.user && (
+          <div className="vi-live-you self-end max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2 bg-[#e8f0fe]/95 text-[#0b2545] shadow-sm">
+            <div className="text-[9.5px] font-bold uppercase tracking-wide text-[#00529B]">{firstName}</div>
+            <div className="text-[13px] leading-snug font-medium">{turn.user}</div>
+          </div>
+        )}
+        {turn.model && (
+          <div className="vi-live-vi self-start max-w-[85%] rounded-2xl rounded-bl-md px-3.5 py-2 bg-white/95 text-[#0b2545] shadow-sm border border-[#d5ecdf]">
+            <div className="text-[9.5px] font-bold uppercase tracking-wide text-[#008a43]">Vi</div>
+            <div className="text-[13px] leading-snug font-medium">{turn.model}</div>
           </div>
         )}
       </div>

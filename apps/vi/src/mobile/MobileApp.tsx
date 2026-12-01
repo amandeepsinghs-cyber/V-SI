@@ -97,6 +97,8 @@ interface Props {
   offline?: OfflineProps;
   /** P7: Vi is speaking (Live mode orb) */
   liveSpeaking?: boolean;
+  /** I-49: current Live exchange as text (what the worker said, what Vi says) */
+  liveTurn?: { user: string; model: string };
 }
 
 // Example questions only. Vi understands any Indian language; nothing here fixes a language (D43).
@@ -188,6 +190,7 @@ function deriveSessionMeta(sess: ChatSession) {
 export const MobileApp: React.FC<Props> = ({
   offline,
   liveSpeaking = false,
+  liveTurn = { user: '', model: '' },
   user,
   directoryProfile,
   personas,
@@ -749,7 +752,7 @@ export const MobileApp: React.FC<Props> = ({
       </div>
 
       {micActive && liveModeOpen && (
-        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} cameraRequest={liveCameraRequest} />
+        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} cameraRequest={liveCameraRequest} turn={liveTurn} firstName={user?.full_name.split(' ')[0] || 'You'} />
       )}
       {micActive && !liveModeOpen && (
         <button onClick={() => setLiveModeOpen(true)} className="vi-live-pill mx-4 mb-1 px-3 py-1.5 rounded-full bg-[#e8f0fe] border border-[#bfdbfe] text-[#1a56db] text-[11px] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">

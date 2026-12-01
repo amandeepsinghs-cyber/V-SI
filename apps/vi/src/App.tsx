@@ -256,6 +256,8 @@ export const App: React.FC = () => {
 
   // ── I-30 offline: outbox (captures waiting for network), field pack, online state ──
   const [liveSpeaking, setLiveSpeaking] = useState(false); // P7 Live mode orb
+  const [liveTurn, setLiveTurn] = useState<{ user: string; model: string }>({ user: '', model: '' }); // I-49: both sides as text
+  const liveTurnDoneRef = useRef(false);
   const [offlineNow, setOfflineNow] = useState(isOffline());
   const [simOffline, setSimOffline] = useState(simulatedOffline());
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
@@ -547,6 +549,7 @@ export const App: React.FC = () => {
     liveRef.current = null;
     setMicActive(false);
     setLiveCaption('');
+    setLiveTurn({ user: '', model: '' });
   };
   const handleToggleMic = async () => {
     if (liveRef.current || liveStartingRef.current) return stopLive();
@@ -606,11 +609,15 @@ export const App: React.FC = () => {
           const t = liveTurnRef.current;
           if (role === 'user') t.user += text;
           else t.model += text;
+          // I-49: show what the worker said and what Vi says; the last exchange stays until the next one starts
+          if (liveTurnDoneRef.current) liveTurnDoneRef.current = false;
+          setLiveTurn({ user: t.user.trim(), model: t.model.trim() });
           setLiveCaption(role === 'user' ? t.user.trim() : `Vi: ${t.model.trim()}`);
         },
         onTurnEnd: () => {
           const t = liveTurnRef.current;
           liveTurnRef.current = { user: '', model: '' };
+          liveTurnDoneRef.current = true;
           setLiveCaption('');
           if (!t.user.trim() && !t.model.trim()) return;
           api
@@ -780,6 +787,7 @@ export const App: React.FC = () => {
             onUploadMedia={handleUploadMedia}
             offline={offlineProps}
             liveSpeaking={liveSpeaking}
+            liveTurn={liveTurn}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}
@@ -836,6 +844,7 @@ export const App: React.FC = () => {
             onUploadMedia={handleUploadMedia}
             offline={offlineProps}
             liveSpeaking={liveSpeaking}
+            liveTurn={liveTurn}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}
@@ -1000,6 +1009,7 @@ export const App: React.FC = () => {
                   onUploadMedia={handleUploadMedia}
                   offline={offlineProps}
                   liveSpeaking={liveSpeaking}
+                  liveTurn={liveTurn}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}
@@ -1070,6 +1080,7 @@ export const App: React.FC = () => {
                 onUploadMedia={handleUploadMedia}
                 offline={offlineProps}
                 liveSpeaking={liveSpeaking}
+                liveTurn={liveTurn}
             onSendSample={handleSendSample}
             liveSay={(t: string) => { if (!liveRef.current) return false; liveRef.current.sendText(t); return true; }}
             initialScreen={linkScreen || (linkJourney ? null : null)}
