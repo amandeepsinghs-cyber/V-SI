@@ -9,6 +9,7 @@ import {
   FileText,
   History,
   Image as ImageIcon,
+  Radio,
   LogOut,
   Mail,
   MapPin,
@@ -309,9 +310,29 @@ export const MobileApp: React.FC<Props> = ({
   const visibleMessages = messages.filter((m) => m.intent !== 'welcome');
   // P7: full-screen Live mode opens whenever Live starts; "Chat" minimises it while Live keeps running
   const [liveModeOpen, setLiveModeOpen] = useState(true);
+  const [liveCameraRequest, setLiveCameraRequest] = useState(0); // I-48: camera menu → Live turns the camera on
+  const pendingLiveCamera = useRef(false);
   useEffect(() => {
-    if (micActive) setLiveModeOpen(true);
+    if (micActive) {
+      setLiveModeOpen(true);
+      if (pendingLiveCamera.current) {
+        pendingLiveCamera.current = false;
+        setLiveCameraRequest((n) => n + 1);
+      }
+    } else {
+      setLiveCameraRequest(0);
+    }
   }, [micActive]);
+  const startLiveCamera = () => {
+    setShowCaptureSheet(false);
+    if (micActive) {
+      setLiveModeOpen(true);
+      setLiveCameraRequest((n) => n + 1);
+    } else {
+      pendingLiveCamera.current = true;
+      onToggleMic(); // start Live; the camera turns on as soon as Live mode opens
+    }
+  };
   const inJourney = visibleMessages.length > 0 || uploadedPreview !== null || sending || (offline?.outbox.length ?? 0) > 0;
 
   // Sessions with at least 1 real turn, newest first
@@ -728,7 +749,7 @@ export const MobileApp: React.FC<Props> = ({
       </div>
 
       {micActive && liveModeOpen && (
-        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} />
+        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} cameraRequest={liveCameraRequest} />
       )}
       {micActive && !liveModeOpen && (
         <button onClick={() => setLiveModeOpen(true)} className="vi-live-pill mx-4 mb-1 px-3 py-1.5 rounded-full bg-[#e8f0fe] border border-[#bfdbfe] text-[#1a56db] text-[11px] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
@@ -1726,7 +1747,7 @@ export const MobileApp: React.FC<Props> = ({
             <button
               onClick={() => setShowCaptureSheet(true)}
               className="w-9 h-9 rounded-full bg-white border border-[#e2e8f0] text-[#0f172a] flex items-center justify-center hover:border-[#4285f4] transition cursor-pointer shrink-0"
-              title="Show Vi something: photo, video, sound or file"
+              title="Camera: live, image, video or upload"
               aria-label="Show Vi something"
             >
               <Camera className="w-4 h-4" />
@@ -1929,18 +1950,23 @@ export const MobileApp: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Show Vi something (D60): one sheet for photo, video, sound or a file; example questions below */}
+      {/* Camera (I-48): exactly Live · Image · Video · Upload; samples and example questions below are demo aids */}
       {showCaptureSheet && (
         <div className="absolute inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-end" onClick={() => setShowCaptureSheet(false)}>
           <div className="vi-capture-menu w-full bg-white rounded-t-[28px] p-5 space-y-3.5 shadow-2xl flow-card" onClick={(e) => e.stopPropagation()}>
             <div className="w-10 h-1 rounded-full bg-[#cbd5e1] mx-auto" />
-            <div className="text-sm font-bold text-[#0f172a] text-center">Show Vi something</div>
+            <div className="text-sm font-bold text-[#0f172a] text-center">Camera</div>
             <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={startLiveCamera}
+                className="vi-capture-live py-3 rounded-2xl bg-[#f3e8fd] text-[#8430ce] text-xs font-bold flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <Radio className="w-5 h-5" /> Live
+              </button>
               {(
                 [
-                  ['photo', 'Take photo', Camera, 'bg-[#e8f0fe] text-[#1a73e8]'],
-                  ['video', 'Record video', Video, 'bg-[#fce8e6] text-[#ea4335]'],
-                  ['sound', 'Record sound', Mic, 'bg-[#fef7e0] text-[#b06000]'],
+                  ['photo', 'Image', Camera, 'bg-[#e8f0fe] text-[#1a73e8]'],
+                  ['video', 'Video', Video, 'bg-[#fce8e6] text-[#ea4335]'],
                 ] as const
               ).map(([m, label, Icon, tone]) => (
                 <button
@@ -1955,10 +1981,10 @@ export const MobileApp: React.FC<Props> = ({
                 onClick={() => galleryInputRef.current?.click()}
                 className="vi-capture-upload py-3 rounded-2xl bg-[#e6f4ea] text-[#34a853] text-xs font-bold flex flex-col items-center gap-1 cursor-pointer"
               >
-                <ImageIcon className="w-5 h-5" /> Upload a file
+                <ImageIcon className="w-5 h-5" /> Upload
               </button>
             </div>
-            <div className="text-[10px] text-[#94a3b8] text-center">Upload: photo, video, sound or PDF</div>
+            <div className="text-[10px] text-[#94a3b8] text-center">Live: Vi watches and talks · Upload: photo, video or PDF</div>
             {samples.length > 0 && (
               <div className="vi-samples space-y-1">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">Samples for this scenario · AI-generated, for the demo</div>
@@ -1985,7 +2011,7 @@ export const MobileApp: React.FC<Props> = ({
               </div>
             )}
             <div className="pt-1 space-y-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">Or ask (any language works)</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">Or ask</div>
               {SAMPLE_PROMPTS.map((sp) => (
                 <button
                   key={sp.label}

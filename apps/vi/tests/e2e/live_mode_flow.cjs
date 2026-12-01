@@ -24,6 +24,12 @@ async function run(b, label, viewport, url) {
   const mode = p.locator('.vi-live-mode');
   await mode.waitFor({ timeout: 15000 }).catch(() => {});
   ok(`${label}: Live mode opens when Live starts`, (await mode.count()) === 1);
+  // I-48: the mic is voice only — no camera until the worker asks for it
+  await p.waitForTimeout(2500);
+  ok(`${label}: mic starts Live with the camera OFF`, (await mode.getAttribute('data-camera')) === 'off' && (await p.locator('.vi-live-preview').count()) === 0);
+  ok(`${label}: no frames sent while the camera is off`, !sent.some((s) => s.startsWith('{"type":"frame"')));
+  // the camera button in Live mode turns it on
+  await p.click('.vi-live-cam');
   await p.waitForFunction(() => { const v = document.querySelector('.vi-live-preview'); return v && v.videoWidth > 0; }, null, { timeout: 15000 }).catch(() => {});
   ok(`${label}: camera preview shows video`, await p.evaluate(() => (document.querySelector('.vi-live-preview') || {}).videoWidth > 0));
   await p.waitForTimeout(4500);

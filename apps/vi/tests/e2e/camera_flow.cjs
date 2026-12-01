@@ -31,7 +31,8 @@ const waitAnswer = async (p, before, ms = 90000) => { const t = Date.now(); whil
   ok('C0 home: no big camera button', await p.locator('text=Open Camera / 10s Video').count() === 0);
   ok('C0 home: hint points to the camera', await p.locator('.vi-home-hint').count() === 1);
   await p.click('button[aria-label="Show Vi something"]');
-  ok('C0 one sheet with photo, video, sound, upload', (await Promise.all(['photo', 'video', 'sound', 'upload'].map((k) => p.locator(`.vi-capture-${k}`).count()))).every((n) => n === 1));
+  ok('C0 camera menu = Live, Image, Video, Upload (I-48)', (await Promise.all(['live', 'photo', 'video', 'upload'].map((k) => p.locator(`.vi-capture-${k}`).count()))).every((n) => n === 1));
+  ok('C0 no Sound option any more (I-48)', (await p.locator('.vi-capture-sound').count()) === 0);
   await p.screenshot({ path: OUT + 'cam_0_menu.png' });
   // T1 photo
   await p.click('.vi-capture-photo');
@@ -66,15 +67,13 @@ const waitAnswer = async (p, before, ms = 90000) => { const t = Date.now(); whil
   ok('T2 video answered', s >= 0, `${s}s ` + body.slice(-200).replace(/\n/g, ' | '));
   ok('T2 video shown in the worker bubble', await p.locator('.vi-user-media video').count() >= 1);
   await p.screenshot({ path: OUT + 'cam_2_video_answer.png' });
-  // T3 sound
-  await p.click('button[aria-label="Show Vi something"]'); await p.click('.vi-capture-sound');
-  await p.waitForSelector('.vi-cam-record:not([disabled])', { timeout: 10000 });
-  await p.click('.vi-cam-record'); await p.waitForTimeout(3500); await p.click('.vi-cam-stop');
-  await p.waitForSelector('audio.vi-draft', { timeout: 10000 }).catch(() => {});
-  ok('T3 sound preview', await p.locator('audio.vi-draft').count() === 1);
-  n0 = await replies(p); await p.click('.vi-cam-send');
-  s = await waitAnswer(p, n0);
-  ok('T3 sound answered and shown', s >= 0 && await p.locator('.vi-user-media audio').count() >= 1, `${s}s`);
+  // T3 (I-48) camera → Live: starts Live with the camera on; ending Live returns to the chat
+  await p.click('button[aria-label="Show Vi something"]'); await p.click('.vi-capture-live');
+  await p.waitForSelector('.vi-live-mode', { timeout: 15000 }).catch(() => {});
+  await p.waitForFunction(() => { const v = document.querySelector('.vi-live-preview'); return v && v.videoWidth > 0; }, null, { timeout: 15000 }).catch(() => {});
+  ok('T3 camera → Live opens Live mode with the camera on', (await p.locator('.vi-live-mode[data-camera="on"]').count()) === 1 && await p.evaluate(() => (document.querySelector('.vi-live-preview') || {}).videoWidth > 0));
+  await p.click('.vi-live-end'); await p.waitForTimeout(1200);
+  ok('T3 End closes Live', (await p.locator('.vi-live-mode').count()) === 0);
   // C8 PDF upload
   n0 = await replies(p);
   await p.locator('.vi-gallery-input').setInputFiles(K + 'commercial/invoices/VSI-INV-003.pdf');

@@ -1,4 +1,5 @@
-// Full-screen Live mode (merge.md P7, owner request I-47) — like Gemini Live: Vi listens and talks, and with the camera on
+// Full-screen Live mode (merge.md P7, owner requests I-47/I-48) — like Gemini Live. The mic starts it with the camera OFF (voice
+// only); camera menu → Live (or the camera button here) turns the camera on. Vi listens and talks, and with the camera on
 // Vi watches continuously (one small frame a second goes to Live; Vi is told when the camera goes on or off, P2).
 // Light screen when the camera is off (CR1); only the camera viewfinder is dark.
 import React, { useEffect, useRef, useState } from 'react';
@@ -10,8 +11,13 @@ export const LiveMode: React.FC<{
   speaking: boolean;
   onEnd: () => void;
   onMinimise: () => void;
-}> = ({ caption, speaking, onEnd, onMinimise }) => {
-  const [cameraOn, setCameraOn] = useState(true);
+  /** I-48: the mic starts Live with the camera OFF; camera menu → Live bumps this to turn the camera on. */
+  cameraRequest?: number;
+}> = ({ caption, speaking, onEnd, onMinimise, cameraRequest = 0 }) => {
+  const [cameraOn, setCameraOn] = useState(cameraRequest > 0);
+  useEffect(() => {
+    if (cameraRequest > 0) setCameraOn(true);
+  }, [cameraRequest]);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
   const [camError, setCamError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
