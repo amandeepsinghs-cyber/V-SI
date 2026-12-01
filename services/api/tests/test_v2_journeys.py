@@ -13,7 +13,9 @@ client = TestClient(app)
 
 def test_five_persona_journeys_with_every_feature() -> None:
     js = client.get("/api/v2/journeys").json()["journeys"]
-    assert len(js) == 5 and {j["demoId"] for j in js} == {"D1", "D2", "D3", "D4", "D5"}
+    # five scenario journeys + the day-1 new-joiner journey (J-P31, I-51) on the conveyor plant
+    assert len(js) >= 5 and {j["demoId"] for j in js} == {"D1", "D2", "D3", "D4", "D5"}
+    assert any(j["personaId"] == "P31" for j in js)
     for j in js:
         kinds = [b["action"]["type"] for b in j["beats"]]
         assert 7 <= len(kinds) <= 9, j["id"]

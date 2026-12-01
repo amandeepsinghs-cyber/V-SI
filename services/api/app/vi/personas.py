@@ -41,7 +41,7 @@ def personas() -> list[dict[str, Any]]:
         contract = "contract" in j["persona"].lower() or "contractor" in (j.get("role") or "").lower()
         out.append(_user(j["personaId"], name, "ground_worker", j["demoId"], _DEMO_SITE.get(j["demoId"], "SITE-RA"),
                          title.replace(" (contract)", ""), "Contract worker" if contract else "Vedanta staff",
-                         j.get("shift", ""), j.get("approver", ""), j.get("avatarUrl")))
+                         j.get("shift", ""), j.get("approver", ""), j.get("avatarUrl"), j.get("skillGaps")))
     out.append(_user("APPROVER", "Supervisor on duty", "shift_supervisor", None, "SITE-RA", "Approves requests from the field",
                      "Vedanta staff", "On duty"))
     out.append(_user("OPS-HEAD", "Operations head", "senior_manager", None, "ALL-SITES", "Sees every site", "Vedanta staff"))
