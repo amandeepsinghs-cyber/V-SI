@@ -122,14 +122,24 @@ async def case_c() -> None:
         await ws.send(json.dumps({"type": "end"}))
 
 
+async def ask_and_show(ws, text: str) -> dict:
+    """Like ask(), but Vi now opens the item FIRST (tool call ends a silent turn) and speaks in the follow-up turn: read both."""
+    info = await ask(ws, text)
+    if not info["model"].strip():
+        _, more = await recv_until(ws, {"turn_complete"}, 30)
+        info["model"] += more["model"]
+        info["shows"] += more["shows"]
+    return info
+
+
 async def case_d() -> None:
     """merge.md S4: asking to see the SOP / the machine opens it on screen (show event) while Vi keeps talking."""
     async with websockets.connect(f"{WS}?demoId=D1&ui=vi&greet=0", additional_headers=HDR, max_size=None) as ws:
         await recv_until(ws, {"ready"})
-        info = await ask(ws, "Mujhe is conveyor ka SOP screen pe dikhao.")
+        info = await ask_and_show(ws, "Mujhe is conveyor ka SOP screen pe dikhao.")
         shows = info["shows"]
         ok("d: 'show me the SOP' → SOP opens on screen", any(x.get("what") == "sop" and x.get("sopId") == "VSI-CONV-SOP-01" for x in shows), f"{shows} | {info['model']}")
-        info2 = await ask(ws, "Ab machine ka diagram dikhao.")
+        info2 = await ask_and_show(ws, "Ab machine ka diagram dikhao.")
         ok("d: 'show me the machine' → machine card opens", any(x.get("what") == "machine" and x.get("assetId") == "CV-12" for x in info2["shows"]), f"{info2['shows']} | {info2['model']}")
         ok("d: Vi keeps talking while showing", len(info2["model"].strip()) > 3, info2["model"])
         await ws.send(json.dumps({"type": "end"}))
