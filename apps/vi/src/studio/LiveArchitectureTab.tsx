@@ -27,6 +27,7 @@ interface Arch {
   target: Layer[];
   today: TodayLayer[];
   today_flow: string[];
+  today_batch: string;
   target_flow: string[];
   counts: Record<Status, number>;
   as_built: {
@@ -86,6 +87,16 @@ const LayerCard: React.FC<{ id: string; title: string; subtitle: string; childre
     </div>
     <div className="p-3 space-y-2 flex-1">{children}</div>
   </section>
+);
+
+const Diagram: React.FC<{ src: string; cls: string; alt: string }> = ({ src, cls, alt }) => (
+  <figure className={`${cls} rounded-2xl bg-white border border-[#e1e6ee] p-3`}>
+    <img src={src} alt={alt} className="vi-arch-diagram-img block w-full h-auto" />
+  </figure>
+);
+
+const SubHead: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="mt-6 mb-2 text-[11px] font-bold uppercase tracking-wider text-[#0066b3]">{children}</div>
 );
 
 export const LiveArchitectureTab: React.FC<Props> = ({ traces }) => {
@@ -154,6 +165,9 @@ export const LiveArchitectureTab: React.FC<Props> = ({ traces }) => {
 
       {arch && view === 'target' && (
         <div className="vi-arch-target px-6 py-5">
+          <Diagram src="/arch/target.svg" cls="vi-arch-target-diagram" alt="Target architecture diagram for Vedanta production" />
+          <Flow cls="vi-arch-target-flow" title="How a request flows in the target (numbers match the diagram)" steps={arch.target_flow} />
+          <SubHead>Components · every box and its status</SubHead>
           <Columns cls="vi-arch-diagram">
             {arch.target.map((layer) => (
               <LayerCard key={layer.id} id={layer.id} title={layer.title} subtitle={layer.subtitle}>
@@ -172,7 +186,6 @@ export const LiveArchitectureTab: React.FC<Props> = ({ traces }) => {
               </LayerCard>
             ))}
           </Columns>
-          <Flow cls="vi-arch-target-flow" title="How a request flows in the target" steps={arch.target_flow} />
           <p className="mt-3 text-[11px] text-[#5f6368]">
             "Live today" = built in this repository and covered by a test, running on Google Cloud (project v-si-516005, asia-south1).
             "Next" = in the target design, not built. "Simulated in the demo" = synthetic, labelled stand-in data.
@@ -182,6 +195,10 @@ export const LiveArchitectureTab: React.FC<Props> = ({ traces }) => {
 
       {arch && view === 'today' && (
         <div className="vi-arch-today px-6 pt-5">
+          <Diagram src="/arch/today.svg" cls="vi-arch-today-diagram" alt="Architecture diagram of what runs today" />
+          <Flow cls="vi-arch-today-flow" title="How a request flows today (numbers match the diagram)" steps={arch.today_flow} />
+          <p className="mt-2 text-[11px] text-[#5f6368]">{arch.today_batch}</p>
+          <SubHead>Components · what each box does</SubHead>
           <Columns cls="vi-arch-diagram">
             {arch.today.map((layer) => (
               <LayerCard key={layer.id} id={layer.id} title={layer.title} subtitle={layer.subtitle}>
@@ -205,7 +222,6 @@ export const LiveArchitectureTab: React.FC<Props> = ({ traces }) => {
               </LayerCard>
             ))}
           </Columns>
-          <Flow cls="vi-arch-today-flow" title="How a request flows today" steps={arch.today_flow} />
           <div className="mt-5 text-[11px] font-bold uppercase tracking-wider text-[#0066b3]">Technical detail · read from the code</div>
         </div>
       )}

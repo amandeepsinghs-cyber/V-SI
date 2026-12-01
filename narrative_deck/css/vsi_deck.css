@@ -339,3 +339,5 @@ h2 { font-size: 40px; line-height: 1.12; max-width: 1280px; }
 .arch-flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .arch-flow li { font-size: 12px; color: var(--muted); line-height: 1.35; display: flex; gap: 6px; align-items: flex-start; }
 .arch-flow li i { font-style: normal; flex: none; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg,#0066b3,#00A651); color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.arch-fig { margin: 8px 0 0; display: flex; justify-content: center; }
+.arch-fig img { max-width: 100%; max-height: 600px; width: auto; height: auto; border: 1px solid var(--line); border-radius: 14px; background: #fff; }

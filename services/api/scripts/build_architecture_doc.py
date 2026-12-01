@@ -65,9 +65,10 @@ def build() -> str:
  .it{{display:flex;gap:9px;border:1px solid #e8eaed;border-radius:12px;padding:9px;margin-bottom:8px}}
  .it.next{{border-style:dashed;border-color:#c4dbf0;background:#fbfdff}} .it.next img{{opacity:.6}}
  .it img{{width:28px;height:28px;flex:none}} .it b{{display:block;font-size:13px}} .it span{{display:block;font-size:11.5px;color:#5f6368;line-height:1.35}}
- .flow{{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 22px;background:#fff;border:1px solid #e1e6ee;border-radius:14px;padding:12px 32px;font-size:12.5px;color:#3c4043;margin:12px 0 0}}
+ .flow{{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 22px;background:#fff;border:1px solid #e1e6ee;border-radius:14px;padding:12px 32px;font-size:12.5px;color:#3c4043;margin:12px 0 0}}
  code.tool{{display:inline-block;font-size:10.5px;background:#e8f1fa;padding:1px 5px;border-radius:4px;margin-top:4px}}
  .it.simulated{{border-color:#f3dca0;background:#fffbf0}}
+ .dia{{display:block;width:100%;border:1px solid #e1e6ee;border-radius:14px;background:#fff}}
  h3{{margin:22px 0 8px;font-size:16px;color:#003d73}}
  .tech{{display:grid;grid-template-columns:1fr 1fr;gap:14px}}
  table{{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e1e6ee;border-radius:12px;font-size:12.5px}}
@@ -76,13 +77,17 @@ def build() -> str:
 </style></head><body><div id="canvas">
 <h1>1 · Vi architecture today · as built</h1>
 <div class="sub">Google Cloud project v-si-516005 · asia-south1 (Mumbai). Everything here is deployed and covered by tests; stand-in data is marked. Same list as the app's Architecture tab (Today) and deck slide 6.</div>
+<img class="dia" src="../../apps/vi/public/arch/today.svg" alt="Architecture today">
+{flow(a["today_flow"])}<div class="sub">{e(a["today_batch"])}</div>
+<h3>Components · what each box does</h3>
 <div class="grid">{''.join(tcols)}</div>
-{flow(a["today_flow"])}
 <h1 style="margin-top:30px">2 · Target architecture · Vedanta production</h1>
 <div class="sub">"Live today" = built in the repository and covered by a test; "Next" = in the target, not built. Same list as the app's Architecture tab (Target) and deck slide 7.</div>
 <div class="legend"><i class="st live">Live today · {c['live']}</i><i class="st next">Next · {c['next']}</i><i class="st simulated">Simulated in the demo · {c['simulated']}</i></div>
-<div class="grid">{''.join(cols)}</div>
+<img class="dia" src="../../apps/vi/public/arch/target.svg" alt="Target architecture">
 {flow(a["target_flow"])}
+<h3>Components · every box and its status</h3>
+<div class="grid">{''.join(cols)}</div>
 <h3>Technical detail · as built (read from the code)</h3>
 <div class="tech">
  <div><table><tr><td colspan=2><b>Live voice tools</b> · services/api/app/v2/live.py</td></tr>{tools}</table><br>

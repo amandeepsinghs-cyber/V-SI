@@ -26,6 +26,17 @@ const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL'
       await p.locator('nav button:has-text("Architecture")').first().click();
       // ── 1 · Today · as built (default) ──
       await p.waitForSelector('.vi-arch-today .vi-arch-node', { timeout: 15000 });
+      // the real diagrams (I-55): images load, numbered connectors == numbered flow, Live tools drawn on the diagram == live.py
+      const svgT = await (await ctx.request.get(BASE + '/arch/today.svg')).text();
+      const svgG = await (await ctx.request.get(BASE + '/arch/target.svg')).text();
+      const nums = (svg) => new Set([...svg.matchAll(/data-num="(\d+)"/g)].map((m) => m[1])).size;
+      await p.waitForFunction(() => { const i = document.querySelector('.vi-arch-today-diagram img'); return !!i && i.complete && i.naturalWidth > 1000; }, null, { timeout: 8000 }).catch(() => {});
+      const imgOk = await p.evaluate(() => { const i = document.querySelector('.vi-arch-today-diagram img'); return !!i && i.complete && i.naturalWidth > 1000; });
+      ok(`${w}x${h} today: architecture diagram shown`, imgOk);
+      ok(`${w}x${h} today diagram: ${api.today_flow.length} numbered connectors == numbered flow`, nums(svgT) === api.today_flow.length, nums(svgT));
+      ok(`${w}x${h} today diagram: every Live tool from live.py is on it`, codeTools.every((t) => svgT.includes(t)), codeTools.filter((t) => !svgT.includes(t)).join(','));
+      ok(`${w}x${h} today diagram: nothing from the target drawn`, !/Model Armor|Agent Engine|MCP/.test(svgT));
+      ok(`${w}x${h} target diagram: ${api.target_flow.length} numbered connectors, NEXT and LIVE TODAY boxes`, nums(svgG) === api.target_flow.length && /data-status="next"/.test(svgG) && /data-status="live"/.test(svgG), nums(svgG));
       const today = await p.evaluate(() => {
         const sc = document.querySelector('.vi-arch');
         return { layers: document.querySelectorAll('.vi-arch-today .vi-arch-layer').length, nodes: [...document.querySelectorAll('.vi-arch-today .vi-arch-node')].map((e) => ({ sim: e.getAttribute('data-sim'), t: e.innerText })),
@@ -46,6 +57,8 @@ const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL'
       // ── 2 · Target · Vedanta production ──
       await p.click('.vi-arch-toggle[data-view="target"]');
       await p.waitForSelector('.vi-arch-target .vi-arch-item', { timeout: 5000 });
+      await p.waitForFunction(() => { const i = document.querySelector('.vi-arch-target-diagram img'); return !!i && i.complete && i.naturalWidth > 1000; }, null, { timeout: 8000 }).catch(() => {});
+      ok(`${w}x${h} target: architecture diagram shown`, await p.evaluate(() => { const i = document.querySelector('.vi-arch-target-diagram img'); return !!i && i.complete && i.naturalWidth > 1000; }));
       const tgt = await p.evaluate(() => {
         const items = [...document.querySelectorAll('.vi-arch-target .vi-arch-item')].map((e) => ({ s: e.getAttribute('data-status'), t: e.innerText }));
         const sc = document.querySelector('.vi-arch');

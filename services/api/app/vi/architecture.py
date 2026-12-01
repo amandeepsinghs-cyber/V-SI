@@ -84,23 +84,28 @@ TODAY: list[dict[str, Any]] = [
     ]},
 ]
 
+# Numbered to match the connectors in apps/vi/public/arch/today.svg and target.svg (services/api/scripts/build_architecture_svgs.py).
 TODAY_FLOW = [
-    "Worker speaks or shows the camera, in any language (works offline; sent on reconnect)",
-    "Identity-Aware Proxy checks the Google sign-in",
-    "Cloud Run opens a Gemini Live session in Mumbai",
-    "Live calls check_scene (Gemini 4 Argon) and search_knowledge (Vector Search, verified lines only)",
-    "create_request writes to Firestore; the supervisor screen gets it in about a second (red alert if urgent)",
-    "Approval flows back; make_report writes the shift report; a closed job writes back a past fix",
+    "Worker speaks or shows the camera (voice, camera, photo); the phone keeps it offline and sends on reconnect",
+    "Identity-Aware Proxy checks the Google sign-in and hands over to Cloud Run",
+    "The Live voice bridge streams voice and camera frames to Gemini 3.8 Live; Live answers in voice and calls Vi's tools",
+    "check_scene → Gemini 4 Argon runs the deep check (asia-southeast1, hedged to global)",
+    "search_knowledge → Vector Search 2.0 returns only safety-verified SOP lines and past fixes, with the line to cite",
+    "create_request writes the request to Firestore",
+    "The supervisor screen gets it in about a second (red alert if urgent); the decision flows back the same way",
     "Request events land in BigQuery for MIS",
+    "Uploads and the chat snapshot are kept in Cloud Storage, so they survive restarts",
 ]
+TODAY_BATCH = "Before the demo (dashed): stand-in records and SOPs → Gemini 4 Carbon safety review → BigQuery lakehouse → gemini-embedding-2 → Vector Search 2.0"
 
 TARGET_FLOW = [
-    "Worker on a phone, wearable or control-room screen",
-    "Google sign-in, and Model Armor screens every prompt",
-    "Vi orchestrator (ADK on Vertex AI Agent Engine) routes to the Safety, Maintenance, Commercial or Supervisor agent",
-    "Agents read and write Vedanta systems through MCP: SAP PM / MM / FI, SCADA, e-PTW / LOTO, HR",
-    "Answers stay grounded in HSE-reviewed SOPs, past fixes and the lakehouse",
-    "Audit log, lineage and monitoring on every step",
+    "Worker or supervisor on a phone, rugged device, smart helmet or control-room screen",
+    "Google sign-in hands over to Cloud Run (runs today); next, Model Armor screens every prompt on the way",
+    "Cloud Run passes each question to the Vi orchestrator on Vertex AI Agent Engine, with Gemini Live and Gemini 4 Argon",
+    "The orchestrator (ADK) routes to the Safety, Maintenance, Commercial or Supervisor agent",
+    "Agents call Vedanta systems through MCP connectors, with permissions and an audit trail",
+    "MCP connectors read and write SAP PM / MM / FI, SCADA, e-PTW / LOTO and HR (today: synthetic stand-ins)",
+    "Every answer stays grounded in HSE-reviewed SOP lines, past fixes and the lakehouse",
 ]
 
 
@@ -152,7 +157,7 @@ def architecture(app) -> dict[str, Any]:
         {"model": "gemini-4-carbon", "use": "Offline safety review of SOPs (only verified lines are citable)"},
         {"model": "gemini-3.1-flash-image · gemini-3.8-flash", "use": "AI-generated illustration and 3D view (labelled)"},
     ]
-    return {"target": TARGET, "counts": counts, "today": TODAY, "today_flow": TODAY_FLOW, "target_flow": TARGET_FLOW, "as_built": {"live_tools": _live_tools(), "routes": _routes(app), "models": models,
+    return {"target": TARGET, "counts": counts, "today": TODAY, "today_flow": TODAY_FLOW, "today_batch": TODAY_BATCH, "target_flow": TARGET_FLOW, "as_built": {"live_tools": _live_tools(), "routes": _routes(app), "models": models,
             "guardrails": ["Only safety-verified SOP lines are shown or cited", "Off-topic questions get the capability answer",
                            "Hazard in words with no photo → safety line + ask for a photo", "Never claims SAP / email was sent",
                            "Any language, never fixed in advance; English spoken with an Indian accent"]}}

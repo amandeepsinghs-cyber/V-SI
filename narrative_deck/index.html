@@ -196,88 +196,19 @@
 
     <!-- ═══ 8 · ARCHITECTURE ═══ -->
     <section class="slide" id="s-arch-today" data-chapter="arch"
-      data-notes="(1 min) First, what runs today. Everything on this slide is built, deployed on Google Cloud in Mumbai, project v-si-516005, and covered by tests. The worker uses the phone app, which keeps working offline; the supervisor gets requests on a screen within about a second, with a red alert for urgent ones. Google sign-in sits in front of everything. One Cloud Run service runs the app, the Live voice bridge, the deep check with its guardrails, and the request and report flow. Gemini 3.8 Live talks and watches the camera and calls Vi's tools; Gemini 4 Argon does the deep check. Answers come only from safety-verified SOP lines in Vector Search; requests and approvals are logged in Firestore, and the lakehouse is in BigQuery. The one thing simulated is the enterprise data: SAP, SCADA and e-PTW records are synthetic stand-ins, clearly tagged. The next slide shows the target.">
+      data-notes="(1 min 15) First, what runs today, all built, deployed in project v-si-516005 and tested. Follow the numbers. One: the worker speaks or shows the camera; the phone keeps working offline. Two: Google sign-in through Identity-Aware Proxy. Three: the Live voice bridge on Cloud Run in Mumbai streams voice and camera to Gemini 3.8 Live, which answers in voice and calls Vi's tools. Four: check scene sends the frame to Gemini 4 Argon for the deep check. Five: search knowledge returns only safety-verified SOP lines and past fixes from Vector Search, with the line to cite. Six: a request is written to Firestore, and seven, the supervisor sees it in about a second, with a red alert if urgent. Eight and nine: events land in BigQuery for MIS and the chat is kept in Cloud Storage. Along the bottom, before the demo, SOPs are safety-reviewed by Gemini 4 Carbon, loaded into the lakehouse and embedded. The only simulated part is the enterprise data: SAP, SCADA and e-PTW records are synthetic stand-ins. The next slide is the target.">
       <p class="kicker">6 · Architecture today</p>
       <h2>What runs today, on Google Cloud in Mumbai</h2>
-      <div class="arch-legend"><span class="st live">Everything here is live and tested</span> <span class="st sim">Simulated in the demo</span></div>
-      <div class="arch5">
-        <div class="lane gcp">
-          <div class="lt">People &amp; devices</div><div class="ls">Phone and screens</div>
-          <div class="nd"><b>Worker phone app</b><span>Voice, camera, photo, video; saves offline, sends on reconnect</span></div>
-          <div class="nd"><b>Supervisor screen</b><span>Requests arrive live; urgent red alert + acknowledge</span></div>
-          <div class="nd"><b>Demo screen</b><span>Guided journeys; AI-generated clips, labelled</span></div>
-        </div>
-        <div class="lane gov">
-          <div class="lt">Front door</div><div class="ls">Who gets in</div>
-          <div class="nd"><b>Identity-Aware Proxy</b><span>Google sign-in; organisation accounts only</span></div>
-        </div>
-        <div class="lane gcp">
-          <div class="lt">Vi on Cloud Run</div><div class="ls">Service vsi · Mumbai</div>
-          <div class="nd"><b>Vi app + API</b><span>Phone app, supervisor screen, API in one service</span></div>
-          <div class="nd"><b>Live voice bridge</b><span>Gemini Live; resumes after a drop; any language</span></div>
-          <div class="nd"><b>Deep check + guardrails</b><span>Verified SOP lines only; off-topic and no-photo rules</span></div>
-          <div class="nd"><b>Requests, reports, offline sync</b><span>Raise, approve, acknowledge, close; shift report</span></div>
-        </div>
-        <div class="lane ai">
-          <div class="lt">Gemini on Vertex AI</div><div class="ls">Models the service calls</div>
-          <div class="nd"><b>Gemini 3.8 Live</b><span>Voice + camera; calls Vi's tools: check scene, search knowledge, raise request, show on screen, report</span></div>
-          <div class="nd"><b>Gemini 4 Argon</b><span>Deep check of photo, video, sound, invoice</span></div>
-          <div class="nd"><b>Gemini TTS · image · 3D</b><span>Spoken answers; labelled visuals</span></div>
-        </div>
-        <div class="lane lake">
-          <div class="lt">Data</div><div class="ls">Grounding and the work log</div>
-          <div class="nd"><b>Vector Search 2.0</b><span>Safety-verified SOP lines and past fixes, with the line to cite</span></div>
-          <div class="nd"><b>Firestore · vsi-ops</b><span>Requests, approvals, alerts, reports, past fixes</span></div>
-          <div class="nd"><b>BigQuery medallion · Cloud Storage</b><span>Bronze · silver · gold incl. the 1.2 M-row partner lake; media; snapshots</span></div>
-          <div class="nd"><b>Stand-ins for SAP / SCADA / e-PTW<span class="st sim">Simulated in the demo</span></b><span>Synthetic, provenance-tagged records</span></div>
-        </div>
-      </div>
-      <ol class="arch-flow"><li><i>1</i>Worker speaks or shows the camera, any language</li><li><i>2</i>Google sign-in checked</li><li><i>3</i>Cloud Run opens a Gemini Live session in Mumbai</li><li><i>4</i>Live checks the scene and finds verified SOP lines</li><li><i>5</i>Request lands on the supervisor screen in about a second</li><li><i>6</i>Approval comes back; shift report; past fix written back</li></ol>
-      <div class="src"><b>Source:</b> services/api/app/vi/architecture.py TODAY (same list as the app's Architecture tab → Today); tools from services/api/app/v2/live.py; deploy settings infra/cloudrun/deploy_preview.sh.</div>
+      <figure class="arch-fig"><img src="/arch/today.svg" alt="Architecture today diagram"></figure>
+      <div class="src"><b>Source:</b> diagram apps/vi/public/arch/today.svg generated from services/api/app/vi/architecture.py + app/v2/live.py (same as the app's Architecture tab → Today); tools from services/api/app/v2/live.py; deploy settings infra/cloudrun/deploy_preview.sh.</div>
     </section>
 
     <section class="slide" id="s-arch" data-chapter="arch"
-      data-notes="(1 min 30) This is the target architecture Vedanta would run, and every box says honestly where we are. Green is live today on Google Cloud, in project v-si-516005 in Mumbai, built and covered by tests. Grey is next. Amber is simulated in the demo with labelled synthetic data. Channels: the phone app works offline, Live voice and camera in any Indian language, and the supervisor screen with the urgent red alert, all live. The Vi brain runs on Cloud Run today, and the safety, maintenance and commercial checks run inside it. Next, each becomes its own agent with ADK on Vertex AI Agent Engine. Connectors: the request and approval log is live in Firestore; SAP, SCADA, e-PTW and HR come next through MCP connectors, and in the demo synthetic stand-ins take their place. Knowledge: only safety-verified SOP lines are cited, served from Vector Search 2.0 and a BigQuery lakehouse, and every closed job writes back a past fix. Trust: Google sign-in, logs, a preview and live split with checks after every deploy; Model Armor, audit and lineage come next. If asked for the technical detail: the app's Architecture tab has a Technical view read from the code, with the Live tools, models and routes.">
+      data-notes="(1 min 30) This is the target architecture for Vedanta production. Solid boxes tagged Live today run now and are tested; dashed boxes tagged Next are the plan; amber is simulated. Follow the numbers. One: workers and supervisors on phones today, rugged devices, helmets and control-room screens next. Two: Google sign-in hands over to Cloud Run, which runs today; next, Model Armor screens every prompt. Three: Cloud Run passes each question to the Vi orchestrator on Vertex AI Agent Engine. Four: the orchestrator, built with ADK, routes to a Safety, Maintenance, Commercial or Supervisor agent; today the first three run as checks inside Cloud Run. Five and six: agents reach SAP, SCADA, e-PTW and HR through MCP connectors with permissions and an audit trail; in the demo, synthetic stand-ins take their place. Seven: every answer stays grounded in HSE-reviewed SOP lines, past fixes and the lakehouse, all live today. Underneath: logging and the preview and live split today; audit and Dataplex lineage next. If asked for the technical detail: the app's Architecture tab lists every component and, under the Today diagram, the Live tools, models and routes read from the code.">
       <p class="kicker">7 · Target architecture</p>
       <h2>The target for Vedanta, and how far we are</h2>
-      <div class="arch-legend"><span class="st live">Live today</span> <span class="st plan">Next</span> <span class="st sim">Simulated in the demo</span></div>
-      <div class="arch5">
-        <div class="lane gcp">
-          <div class="lt">Channels</div><div class="ls">Where workers meet Vi</div>
-          <div class="nd"><b>Phone app, works offline<span class="st live">Live today</span></b><span>Saved offline, sent on reconnect; verified SOPs on the phone</span></div>
-          <div class="nd"><b>Live voice + camera<span class="st live">Live today</span></b><span>Gemini Live, any Indian language; reconnects after a drop</span></div>
-          <div class="nd"><b>Supervisor screen<span class="st live">Live today</span></b><span>Decide requests live; urgent red alert + acknowledge</span></div>
-          <div class="nd plan"><b>Wearables · control-room displays<span class="st plan">Next</span></b><span>Same Vi on rugged phones, helmets, big screens</span></div>
-        </div>
-        <div class="lane ai">
-          <div class="lt">Vi orchestrator</div><div class="ls">One brain, specialist checks</div>
-          <div class="nd"><b>Vi brain on Cloud Run<span class="st live">Live today</span></b><span>Chat, deep check, Live bridge, guardrails</span></div>
-          <div class="nd"><b>Safety · Maintenance · Commercial checks<span class="st live">Live today</span></b><span>Inside the Vi brain today: hazards vs verified HSE lines, machine + past fixes, invoice 3-way match</span></div>
-          <div class="nd plan"><b>ADK multi-agent on Vertex AI Agent Engine<span class="st plan">Next</span></b><span>Each check becomes its own agent, plus a Supervisor agent</span></div>
-        </div>
-        <div class="lane lake">
-          <div class="lt">Connectors</div><div class="ls">Vedanta systems</div>
-          <div class="nd"><b>Request &amp; approval log<span class="st live">Live today</span></b><span>Firestore: raise, approve, acknowledge, close</span></div>
-          <div class="nd plan"><b>SAP PM · MM · FI via MCP<span class="st plan">Next</span></b><span>Work orders, spares, invoices</span></div>
-          <div class="nd plan"><b>SCADA / historian · e-PTW / LOTO · HR<span class="st plan">Next</span></b><span>Signals, permits, isolations, skills</span></div>
-          <div class="nd"><b>Stand-ins for SAP / SCADA / e-PTW<span class="st sim">Simulated in the demo</span></b><span>Synthetic, provenance-tagged records</span></div>
-        </div>
-        <div class="lane lake">
-          <div class="lt">Knowledge &amp; data</div><div class="ls">What Vi is grounded in</div>
-          <div class="nd"><b>Safety-verified SOP library<span class="st live">Live today</span></b><span>Only reviewed lines are cited (Gemini 4 Carbon review)</span></div>
-          <div class="nd"><b>Vector Search 2.0 + BigQuery lakehouse<span class="st live">Live today</span></b><span>Bronze · silver · gold incl. the 1.2 M-row partner lake</span></div>
-          <div class="nd"><b>Past fixes (DRONA) write-back<span class="st live">Live today</span></b><span>Every closed job leaves a fix for the next worker</span></div>
-          <div class="nd plan"><b>HSE review workflow for new SOPs<span class="st plan">Next</span></b><span>Upload → AI review → HSE sign-off → citable</span></div>
-        </div>
-        <div class="lane gov">
-          <div class="lt">Trust &amp; operations</div><div class="ls">Security and running it</div>
-          <div class="nd"><b>Google sign-in (IAP) · logging<span class="st live">Live today</span></b><span>Organisation accounts only; logs, latency, errors</span></div>
-          <div class="nd"><b>Preview / live split + smoke checks<span class="st live">Live today</span></b><span>Separate database, test suites after every deploy</span></div>
-          <div class="nd plan"><b>Model Armor · audit &amp; lineage<span class="st plan">Next</span></b><span>Prompt-injection filters; who saw what; Dataplex lineage</span></div>
-          <div class="nd plan"><b>Chats in Firestore for scale-out<span class="st plan">Next</span></b><span>Today one instance with a saved snapshot</span></div>
-        </div>
-      </div>
-      <div class="src"><b>Source:</b> services/api/app/vi/architecture.py (the same list the app's Architecture tab shows, status 1 Dec 2026); technical detail in the app's Architecture → Technical view and docs/architecture/vsi_architecture.html.</div>
+      <figure class="arch-fig"><img src="/arch/target.svg" alt="Target architecture diagram"></figure>
+      <div class="src"><b>Source:</b> diagram apps/vi/public/arch/target.svg; every box status from services/api/app/vi/architecture.py TARGET (same as the app's Architecture tab → Target, 1 Dec 2026); component list and technical detail below the diagrams in the app's Architecture tab and docs/architecture/vsi_architecture.html.</div>
     </section>
 
     <!-- ═══ 9 · BUILD STATUS + ASK ═══ -->
