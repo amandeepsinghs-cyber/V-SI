@@ -25,7 +25,8 @@ const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL'
       const cut = bs.filter((x) => [...x.querySelectorAll('div,span')].some((e) => e.scrollWidth > e.clientWidth + 1)).length;
       return { n: bs.length, lastBottom: Math.round(last.bottom), firstTop: Math.round(first.top), hx, cut, vh: window.innerHeight };
     });
-    ok(`${w}x${h} picker: 7 personas, none cut, no sideways scroll`, pick.n === 7 && pick.cut === 0 && !pick.hx, JSON.stringify(pick));
+    // 8 personas since I-51 (Anil, day-1 new joiner); every one must fit with nothing cut
+    ok(`${w}x${h} picker: 8 personas, none cut, no sideways scroll`, pick.n === 8 && pick.cut === 0 && !pick.hx && pick.lastBottom <= pick.vh, JSON.stringify(pick));
     ok(`${w}x${h} picker: all reachable (on screen or scrollable)`, pick.lastBottom <= pick.vh || await p.evaluate(() => { const c = document.querySelector('.overflow-y-auto'); return !!c && c.scrollHeight > c.clientHeight; }), pick.lastBottom);
     await p.locator('button:has-text("Mill & conveyor operator"):has-text("Worker")').first().click(); await p.waitForSelector('input[placeholder^="Ask Vi"]', { timeout: 15000 }); await p.waitForTimeout(800);
     const home = await p.evaluate(() => {
