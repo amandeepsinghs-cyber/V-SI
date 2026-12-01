@@ -6,7 +6,7 @@ from typing import Any
 
 import asyncio
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
@@ -99,6 +99,13 @@ async def interact_media(file: UploadFile | None = File(default=None), message: 
                                       media_url=f"/media/sample_media/uploads/{name}", lat=lat, lon=lon,
                                       site_id=site_id or user["site_id"], gps_source=gps_source, capture=cap)
     return await offline.once(user["user_id"], client_capture_id, run)
+
+
+@router.get("/api/architecture")
+def get_architecture(request: Request) -> dict[str, Any]:
+    """Target architecture with honest status (live / next / simulated) + as-built detail read from the code (I-53)."""
+    from app.vi import architecture
+    return architecture.architecture(request.app)
 
 
 @router.get("/api/fieldpack")

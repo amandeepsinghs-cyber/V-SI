@@ -152,7 +152,7 @@ def _tools():
                                      description="shift report (default), wcr = work completion report for a finished/approved job, incident = hazard/incident report")})),
         types.FunctionDeclaration(
             name="show_on_screen",
-            description="Open something on the worker's screen while you keep talking (merge.md S4): the safety-verified SOP "
+            description="Open something on the worker's screen while you keep talking: the safety-verified SOP "
                         "(optionally at a line), the machine card with its diagram, or the past-fix library. Use when they ask to "
                         "see / show / open the SOP, the machine, the diagram or past fixes.",
             parameters=types.Schema(type="OBJECT", properties={

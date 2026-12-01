@@ -328,3 +328,14 @@ h2 { font-size: 40px; line-height: 1.12; max-width: 1280px; }
 .src.sources { line-height: 1.45; }
 .src.sources a { color: var(--navy-2); text-decoration: none; font-weight: 600; }
 .src.sources a:hover { text-decoration: underline; }
+
+/* Slide 6 · target architecture with status (I-53) */
+.arch5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 10px; }
+.arch5 .lane .ls { font-size: 11.5px; color: var(--muted); margin: -6px 0 8px; }
+.arch5 .nd b { font-size: 13px; }
+.arch-legend { display: flex; gap: 6px; margin-top: 6px; }
+.arch-legend .st { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.st.sim { background: var(--amber-soft); color: var(--amber); }
+.arch-flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.arch-flow li { font-size: 12px; color: var(--muted); line-height: 1.35; display: flex; gap: 6px; align-items: flex-start; }
+.arch-flow li i { font-style: normal; flex: none; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg,#0066b3,#00A651); color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }

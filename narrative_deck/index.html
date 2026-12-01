@@ -195,62 +195,95 @@
     </section>
 
     <!-- ═══ 8 · ARCHITECTURE ═══ -->
-    <section class="slide" id="s-arch" data-chapter="arch"
-      data-notes="(1 min 45) Under the hood, all on Google Cloud in project v-si-516005. The worker and the supervisor sign in with organisation accounts through Identity-Aware Proxy. One Cloud Run service in Mumbai serves the app and API on one to three instances. Voice runs on Gemini 3.8 Live in Mumbai with tool calling, which is what lets the worker raise a request by voice; first audio comes back in about three quarters of a second on Cloud Run. The deep check of a frame or clip runs on Gemini 4 Argon on the Singapore regional endpoint with a hedge to global. Spoken replies use Gemini TTS. Knowledge comes from a BigQuery medallion lakehouse: landing, bronze, silver, gold, and the gold vectors are served from Vertex AI Vector Search 2.0 in Singapore, because it is not yet offered in Mumbai. Requests and approvals live in Firestore and stream back to BigQuery for MIS. Everything is provisioned by Terraform. Today the sources are our labelled demo generators; production plugs in SAP, historian, e-PTW and CCTV frames on the same landing zone. If asked about data residency: app, data and Live are in asia-south1; Vector Search and the Argon endpoint are in asia-southeast1.">
-      <p class="kicker">6 · Architecture</p>
-      <h2>Cloud Run and Gemini on a governed BigQuery lakehouse</h2>
-      <div class="arch">
-        <div class="lane">
-          <div class="lt">Sources</div>
-          <div class="nd"><b>Demo data generators<span class="st live">today</span></b><span>Synthetic, provenance-tagged; SOPs verified by Gemini 4 Carbon</span></div>
-          <div class="nd plan"><b>SAP PM · MM · FI<span class="st plan">next</span></b><span>Assets, parts, POs, service entries, invoices</span></div>
-          <div class="nd plan"><b>Historian / SCADA · MES<span class="st plan">next</span></b><span>Signals, telemetry</span></div>
-          <div class="nd plan"><b>e-PTW · DMS · FOIS<span class="st plan">next</span></b><span>Permits, locks, SOPs, rakes</span></div>
-          <div class="nd plan"><b>Existing CCTV frames<span class="st plan">roadmap</span></b><span>Same pipeline as phone captures</span></div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <div class="grid g2" style="gap:10px;">
-            <div class="lane gcp">
-              <div class="lt">Serving · asia-south1 (Mumbai)</div>
-              <div class="nd"><b>Identity-Aware Proxy<span class="st live">live</span></b><span>Organisation accounts only · Google sign-in</span></div>
-              <div class="nd"><b>Cloud Run · service “vsi”<span class="st live">live</span></b><span>Vi web app (phone, web, demo guide) + API · 1–3 instances · two-phase deep check · Live voice bridge · SSE</span></div>
-              <div class="nd"><b>Firestore · vsi-ops<span class="st live">live</span></b><span>Requests, approvals, reports, new past fixes · live listener → BigQuery events</span></div>
-            </div>
-            <div class="lane ai">
-              <div class="lt">AI · Vertex AI</div>
-              <div class="nd"><b>Gemini 3.8 Live<span class="st live">live · default</span></b><span>One mic tap: continuous voice, text, camera &amp; clips · tool calls (raise request) · asia-south1 · first audio ≈0.74 s</span></div>
-              <div class="nd"><b>Gemini 4 Argon<span class="st live">live</span></b><span>Deep check of frames &amp; clips · asia-southeast1 endpoint, hedged to global</span></div>
-              <div class="nd"><b>Gemini 3.8 Flash TTS · gemini-embedding-2<span class="st live">live</span></b><span>Vi's voice (Achernar) · multimodal embeddings (text, image, PDF, audio, video)</span></div>
-              <div class="nd"><b>Gemini 3.1 Flash Image · 3.8 Flash<span class="st live">live</span></b><span>AI-labelled illustrations and 3D views, grounded in the asset register</div>
-            </div>
-          </div>
-          <div class="lane lake">
-            <div class="lt">BigQuery medallion lakehouse · asia-south1 → Vertex AI Vector Search 2.0 · asia-southeast1</div>
-            <div class="medal">
-              <div class="nd"><b>Landing</b><span>GCS · 199 files · 368 MB · versioned</span></div>
-              <div class="nd"><b>Bronze</b><span>51 tables · 2.07 M rows + object table</span></div>
-              <div class="nd"><b>Silver</b><span>23 tables · 1,818 elements → 369 chunks</span></div>
-              <div class="nd"><b>Gold</b><span>738 vectors · approvals &amp; latency KPIs</span></div>
-            </div>
-            <div class="nd" style="margin-top:8px;"><b>Vector Search 2.0 · vsi-knowledge<span class="st live">live</span></b><span>369 objects · 3072-d · filtered search p50 47 ms · returns the verified SOP line with its citation</span></div>
-          </div>
+    <section class="slide" id="s-arch-today" data-chapter="arch"
+      data-notes="(1 min) First, what runs today. Everything on this slide is built, deployed on Google Cloud in Mumbai, project v-si-516005, and covered by tests. The worker uses the phone app, which keeps working offline; the supervisor gets requests on a screen within about a second, with a red alert for urgent ones. Google sign-in sits in front of everything. One Cloud Run service runs the app, the Live voice bridge, the deep check with its guardrails, and the request and report flow. Gemini 3.8 Live talks and watches the camera and calls Vi's tools; Gemini 4 Argon does the deep check. Answers come only from safety-verified SOP lines in Vector Search; requests and approvals are logged in Firestore, and the lakehouse is in BigQuery. The one thing simulated is the enterprise data: SAP, SCADA and e-PTW records are synthetic stand-ins, clearly tagged. The next slide shows the target.">
+      <p class="kicker">6 · Architecture today</p>
+      <h2>What runs today, on Google Cloud in Mumbai</h2>
+      <div class="arch-legend"><span class="st live">Everything here is live and tested</span> <span class="st sim">Simulated in the demo</span></div>
+      <div class="arch5">
+        <div class="lane gcp">
+          <div class="lt">People &amp; devices</div><div class="ls">Phone and screens</div>
+          <div class="nd"><b>Worker phone app</b><span>Voice, camera, photo, video; saves offline, sends on reconnect</span></div>
+          <div class="nd"><b>Supervisor screen</b><span>Requests arrive live; urgent red alert + acknowledge</span></div>
+          <div class="nd"><b>Demo screen</b><span>Guided journeys; AI-generated clips, labelled</span></div>
         </div>
         <div class="lane gov">
-          <div class="lt">Governance &amp; quality</div>
-          <div class="nd"><b>Terraform<span class="st live">live</span></b><span>infra/terraform/lakehouse · 43 resources</span></div>
-          <div class="nd"><b>Dataplex · IAM<span class="st live">live</span></b><span>Raw + curated zones · least-privilege pipeline account</span></div>
-          <div class="nd"><b>Gemini 4 Carbon<span class="st live">live</span></b><span>Independent SOP safety verifier (offline)</span></div>
-          <div class="nd"><b>App safeguards<span class="st live">live</span></b><span>Verified-only citations · AI-sample vs LIVE labels · rate limit</span></div>
-          <div class="nd"><b>Data quality gates<span class="st live">live</span></b><span>Row counts match source · 0 duplicate keys · every SOP line chunked exactly once</span></div>
+          <div class="lt">Front door</div><div class="ls">Who gets in</div>
+          <div class="nd"><b>Identity-Aware Proxy</b><span>Google sign-in; organisation accounts only</span></div>
+        </div>
+        <div class="lane gcp">
+          <div class="lt">Vi on Cloud Run</div><div class="ls">Service vsi · Mumbai</div>
+          <div class="nd"><b>Vi app + API</b><span>Phone app, supervisor screen, API in one service</span></div>
+          <div class="nd"><b>Live voice bridge</b><span>Gemini Live; resumes after a drop; any language</span></div>
+          <div class="nd"><b>Deep check + guardrails</b><span>Verified SOP lines only; off-topic and no-photo rules</span></div>
+          <div class="nd"><b>Requests, reports, offline sync</b><span>Raise, approve, acknowledge, close; shift report</span></div>
+        </div>
+        <div class="lane ai">
+          <div class="lt">Gemini on Vertex AI</div><div class="ls">Models the service calls</div>
+          <div class="nd"><b>Gemini 3.8 Live</b><span>Voice + camera; calls Vi's tools: check scene, search knowledge, raise request, show on screen, report</span></div>
+          <div class="nd"><b>Gemini 4 Argon</b><span>Deep check of photo, video, sound, invoice</span></div>
+          <div class="nd"><b>Gemini TTS · image · 3D</b><span>Spoken answers; labelled visuals</span></div>
+        </div>
+        <div class="lane lake">
+          <div class="lt">Data</div><div class="ls">Grounding and the work log</div>
+          <div class="nd"><b>Vector Search 2.0</b><span>Safety-verified SOP lines and past fixes, with the line to cite</span></div>
+          <div class="nd"><b>Firestore · vsi-ops</b><span>Requests, approvals, alerts, reports, past fixes</span></div>
+          <div class="nd"><b>BigQuery medallion · Cloud Storage</b><span>Bronze · silver · gold incl. the 1.2 M-row partner lake; media; snapshots</span></div>
+          <div class="nd"><b>Stand-ins for SAP / SCADA / e-PTW<span class="st sim">Simulated in the demo</span></b><span>Synthetic, provenance-tagged records</span></div>
         </div>
       </div>
-      <div class="src"><b>Source:</b> docs/architecture/vsi_architecture.html and ARCHITECTURE_CHECK.md (status 1 Dec 2026), MODELS_AND_INFRA.md (regions, latency), docs/architecture/LAKEHOUSE_PLAN.md. Counts describe the current demo-data lakehouse.</div>
+      <ol class="arch-flow"><li><i>1</i>Worker speaks or shows the camera, any language</li><li><i>2</i>Google sign-in checked</li><li><i>3</i>Cloud Run opens a Gemini Live session in Mumbai</li><li><i>4</i>Live checks the scene and finds verified SOP lines</li><li><i>5</i>Request lands on the supervisor screen in about a second</li><li><i>6</i>Approval comes back; shift report; past fix written back</li></ol>
+      <div class="src"><b>Source:</b> services/api/app/vi/architecture.py TODAY (same list as the app's Architecture tab → Today); tools from services/api/app/v2/live.py; deploy settings infra/cloudrun/deploy_preview.sh.</div>
+    </section>
+
+    <section class="slide" id="s-arch" data-chapter="arch"
+      data-notes="(1 min 30) This is the target architecture Vedanta would run, and every box says honestly where we are. Green is live today on Google Cloud, in project v-si-516005 in Mumbai, built and covered by tests. Grey is next. Amber is simulated in the demo with labelled synthetic data. Channels: the phone app works offline, Live voice and camera in any Indian language, and the supervisor screen with the urgent red alert, all live. The Vi brain runs on Cloud Run today, and the safety, maintenance and commercial checks run inside it. Next, each becomes its own agent with ADK on Vertex AI Agent Engine. Connectors: the request and approval log is live in Firestore; SAP, SCADA, e-PTW and HR come next through MCP connectors, and in the demo synthetic stand-ins take their place. Knowledge: only safety-verified SOP lines are cited, served from Vector Search 2.0 and a BigQuery lakehouse, and every closed job writes back a past fix. Trust: Google sign-in, logs, a preview and live split with checks after every deploy; Model Armor, audit and lineage come next. If asked for the technical detail: the app's Architecture tab has a Technical view read from the code, with the Live tools, models and routes.">
+      <p class="kicker">7 · Target architecture</p>
+      <h2>The target for Vedanta, and how far we are</h2>
+      <div class="arch-legend"><span class="st live">Live today</span> <span class="st plan">Next</span> <span class="st sim">Simulated in the demo</span></div>
+      <div class="arch5">
+        <div class="lane gcp">
+          <div class="lt">Channels</div><div class="ls">Where workers meet Vi</div>
+          <div class="nd"><b>Phone app, works offline<span class="st live">Live today</span></b><span>Saved offline, sent on reconnect; verified SOPs on the phone</span></div>
+          <div class="nd"><b>Live voice + camera<span class="st live">Live today</span></b><span>Gemini Live, any Indian language; reconnects after a drop</span></div>
+          <div class="nd"><b>Supervisor screen<span class="st live">Live today</span></b><span>Decide requests live; urgent red alert + acknowledge</span></div>
+          <div class="nd plan"><b>Wearables · control-room displays<span class="st plan">Next</span></b><span>Same Vi on rugged phones, helmets, big screens</span></div>
+        </div>
+        <div class="lane ai">
+          <div class="lt">Vi orchestrator</div><div class="ls">One brain, specialist checks</div>
+          <div class="nd"><b>Vi brain on Cloud Run<span class="st live">Live today</span></b><span>Chat, deep check, Live bridge, guardrails</span></div>
+          <div class="nd"><b>Safety · Maintenance · Commercial checks<span class="st live">Live today</span></b><span>Inside the Vi brain today: hazards vs verified HSE lines, machine + past fixes, invoice 3-way match</span></div>
+          <div class="nd plan"><b>ADK multi-agent on Vertex AI Agent Engine<span class="st plan">Next</span></b><span>Each check becomes its own agent, plus a Supervisor agent</span></div>
+        </div>
+        <div class="lane lake">
+          <div class="lt">Connectors</div><div class="ls">Vedanta systems</div>
+          <div class="nd"><b>Request &amp; approval log<span class="st live">Live today</span></b><span>Firestore: raise, approve, acknowledge, close</span></div>
+          <div class="nd plan"><b>SAP PM · MM · FI via MCP<span class="st plan">Next</span></b><span>Work orders, spares, invoices</span></div>
+          <div class="nd plan"><b>SCADA / historian · e-PTW / LOTO · HR<span class="st plan">Next</span></b><span>Signals, permits, isolations, skills</span></div>
+          <div class="nd"><b>Stand-ins for SAP / SCADA / e-PTW<span class="st sim">Simulated in the demo</span></b><span>Synthetic, provenance-tagged records</span></div>
+        </div>
+        <div class="lane lake">
+          <div class="lt">Knowledge &amp; data</div><div class="ls">What Vi is grounded in</div>
+          <div class="nd"><b>Safety-verified SOP library<span class="st live">Live today</span></b><span>Only reviewed lines are cited (Gemini 4 Carbon review)</span></div>
+          <div class="nd"><b>Vector Search 2.0 + BigQuery lakehouse<span class="st live">Live today</span></b><span>Bronze · silver · gold incl. the 1.2 M-row partner lake</span></div>
+          <div class="nd"><b>Past fixes (DRONA) write-back<span class="st live">Live today</span></b><span>Every closed job leaves a fix for the next worker</span></div>
+          <div class="nd plan"><b>HSE review workflow for new SOPs<span class="st plan">Next</span></b><span>Upload → AI review → HSE sign-off → citable</span></div>
+        </div>
+        <div class="lane gov">
+          <div class="lt">Trust &amp; operations</div><div class="ls">Security and running it</div>
+          <div class="nd"><b>Google sign-in (IAP) · logging<span class="st live">Live today</span></b><span>Organisation accounts only; logs, latency, errors</span></div>
+          <div class="nd"><b>Preview / live split + smoke checks<span class="st live">Live today</span></b><span>Separate database, test suites after every deploy</span></div>
+          <div class="nd plan"><b>Model Armor · audit &amp; lineage<span class="st plan">Next</span></b><span>Prompt-injection filters; who saw what; Dataplex lineage</span></div>
+          <div class="nd plan"><b>Chats in Firestore for scale-out<span class="st plan">Next</span></b><span>Today one instance with a saved snapshot</span></div>
+        </div>
+      </div>
+      <div class="src"><b>Source:</b> services/api/app/vi/architecture.py (the same list the app's Architecture tab shows, status 1 Dec 2026); technical detail in the app's Architecture → Technical view and docs/architecture/vsi_architecture.html.</div>
     </section>
 
     <!-- ═══ 9 · BUILD STATUS + ASK ═══ -->
     <section class="slide" id="s-ask" data-chapter="ask"
       data-notes="(1 min 30) Where we are. On Cloud Run: multimedia capture with preview and a question; Gemini Live as the default, one mic tap for a continuous conversation in any language, in a soft natural voice; machine recognition with verified SOP citations and past fixes; requests by voice with live approval and the shift report; day-in-the-life journeys for five personas, the Personas view and the guided step-by-step SOP mode. The cloud test run on revision 16 passed journeys 13 of 13, Live 6 of 6, media 7 of 7, chat 7 of 7, 21 of 21 end-to-end and 22 of 22 regression. Built and going to Cloud Run today: Live searching the whole knowledge base and citing only what it finds; findings and steps in whatever language the worker speaks, never fixed in advance, with guides pre-translated into 12 Indian languages; close-the-job write-back, so every fix an approver verifies becomes a past fix for the next worker, which is the DRONA flywheel; approver identity and alerts; shift, work-completion and incident reports; guardrails, so an unrelated photo or off-topic question gets a polite answer about what Vi can help with instead of an analysis; machine identity from a nameplate, serial or QR tag; and an in-app MIS view. What is next needs you: real footage and SOPs, SAP and MES, CCTV, a Pixel pilot, a new business-unit scenario such as Oil and Gas or Power, and automatic email once Gmail delegation is granted. Our ask: a pilot site and a sponsor, a first set of real SOPs, job cards and footage, and agreed success measures.">
-      <p class="kicker">7 · Build status &amp; ask</p>
+      <p class="kicker">8 · Build status &amp; ask</p>
       <h2>Working end to end on demo data today; real site data is the next step</h2>
       <div class="status3">
         <div class="card">
@@ -352,18 +385,14 @@ Slide 5/6 · Solution and journeys
 - Gemini 4 Carbon SOP verification; verified-only citations; AI-sample labels ... build.md D8/D12, gaps.md §4, docs/architecture/vsi_architecture.html
 - CCTV-ready = roadmap ....................... gaps.md G-17; Verbatims/05
 
-Slide 8 · Architecture
-- Cloud Run "vsi", asia-south1, 1–3 instances ... MODELS_AND_INFRA.md §4; vsi_architecture.html
-- IAP organisation accounts only ............ vsi_architecture.html; build.md D23 / PR.5
-- Gemini 3.8 Live asia-south1; first audio ≈0.74 s on Cloud Run ... MODELS_AND_INFRA.md region table; build.md change log 2026-11-29 17:46 ("Live 0.74 s"); gaps.md G-12
-- Gemini 4 Argon deep check on asia-southeast1 endpoint, hedged to global ... MODELS_AND_INFRA.md "Endpoint finding"
-- Gemini TTS (gemini-3.8-flash-tts) = live on Cloud Run ... build.md §G, MODELS_AND_INFRA.md §1, parent cloud verification 2026-11-30
-- gemini-embedding-2 multimodal ............. MODELS_AND_INFRA.md §1; LAKEHOUSE_PLAN.md §1
-- Landing 199 files / 368 MB; Bronze 51 tables / 2.07 M rows; Silver 23 tables / 1,818 elements → 369 chunks; Gold 738 vectors ... vsi_architecture.html node list
-- Vector Search 2.0 vsi-knowledge, asia-southeast1, 369 objects, 3072-d, filtered p50 47 ms ... vsi_architecture.html (MODELS_AND_INFRA.md says 46 ms; architecture page used)
-- Firestore vsi-ops ......................... vsi_architecture.html; MODELS_AND_INFRA.md
-- Terraform 43 resources .................... vsi_architecture.html
-- Data quality gates text .................... vsi_architecture.html "dq" node
+Slides 8–9 · Architecture today + target (rewritten 2026-12-01, I-53/I-54)
+- Today slide: services/api/app/vi/architecture.py TODAY + TODAY_FLOW
+- Every box, its status (Live today / Next / Simulated in the demo) and its wording ... services/api/app/vi/architecture.py TARGET (same list as the app's Architecture tab and docs/architecture/vsi_architecture.html, generated by services/api/scripts/build_architecture_doc.py)
+- "Live today" rule: built in the repository and covered by a test (apps/vi/tests/e2e/architecture_flow.cjs checks the tab against the code)
+- Live tools, models, routes in the speaker answer ... GET /api/architecture → as_built (read from app/v2/live.py and the running app)
+- Cloud Run "vsi", asia-south1; 1 instance, 60-min timeout, session affinity ... infra/cloudrun/deploy_preview.sh (the settings S8 carries to live)
+- 1.2 M-row partner lake in the medallion ... knowledge/generators/sql/vedanta_vi_merge.sql; docs/architecture/LAKEHOUSE_PLAN.md
+- Gemini 4 Carbon SOP review; Vector Search 2.0 vsi-knowledge ... MODELS_AND_INFRA.md §1; LAKEHOUSE_PLAN.md
 
 Slide 9 · Build status (updated 2026-11-30 10:00Z)
 - "On Cloud Run" list incl. journeys, Personas, guided SOP, past fixes ... build.md §J J1–J6 ✅ ("rev vsi-00016 cloud: journey 13/13, Live 6/6, media 7/7, chat 7/7, v2 21/21, fit 0 (40 screens), regression 22/22"), change log 2026-11-30 09:12; §L, §M, §G

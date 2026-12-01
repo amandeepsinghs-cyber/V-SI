@@ -40,9 +40,9 @@ export const BOM: Group[] = [
     title: 'Serving & real time · asia-south1',
     note: 'One service in Mumbai serves the app, the API and the Live voice bridge.',
     items: [
-      { name: 'Cloud Run', id: 'service vsi', icon: G('cloud_run'), use: 'Hosts the Vi app (phone, web, demo guide), the API and the Live WebSocket bridge', why: 'HTTPS and WebSockets out of the box (needed for the phone camera and mic); scales 1–3 instances; preview revisions with 0% traffic' },
+      { name: 'Cloud Run', id: 'service vsi', icon: G('cloud_run'), use: 'Hosts the Vi app (phone, web, demo guide), the API and the Live WebSocket bridge', why: 'HTTPS and WebSockets out of the box (needed for the phone camera and mic); one instance with session affinity and a 60-minute timeout for Live calls; preview revisions with 0% traffic' },
       { name: 'Identity-Aware Proxy', id: 'IAP', icon: G('identity-aware_proxy'), use: 'Google sign-in in front of the app, deck and APIs', why: 'Only approved organisation accounts get in; no passwords to manage' },
-      { name: 'Cloud Firestore', id: 'database vsi-ops', icon: G('firestore'), use: 'Requests, approvals, reports and newly saved past fixes', why: 'Real-time listener: the boss\'s decision reaches the worker within a second, across instances' },
+      { name: 'Cloud Firestore', id: 'vsi-ops (live) · vsi-ops-preview', icon: G('firestore'), use: 'Requests, approvals, reports and newly saved past fixes', why: 'Real-time listener: the boss\'s decision reaches the worker within a second, across instances' },
     ],
   },
   {
@@ -50,7 +50,7 @@ export const BOM: Group[] = [
     note: 'The knowledge base is a governed lakehouse (demo data today, synthetic and labelled).',
     items: [
       { name: 'BigQuery', id: 'vsi_bronze · vsi_silver · vsi_gold', icon: G('bigquery'), use: 'Medallion lakehouse for assets, SOPs, parts, past fixes; request events and timing analytics', why: 'One place for structured data, KPIs and the source of the vectors' },
-      { name: 'Cloud Storage', id: 'landing · processed · archive', icon: G('cloud_storage'), use: 'Landing zone for files, parsed chunks, media library, project archive', why: 'Versioned, cheap object storage for documents and media' },
+      { name: 'Cloud Storage', id: 'landing · processed · archive · vi-state', icon: G('cloud_storage'), use: 'Landing zone for files, parsed chunks, media library, project archive; vi-state keeps chat snapshots across restarts (mounted at /state)', why: 'Versioned, cheap object storage for documents and media' },
       { name: 'Dataplex', id: 'lake vsi-lakehouse', icon: G('dataplex'), use: 'Raw and curated zones, discovery, data quality gates', why: 'Governance over the lakehouse from day one' },
       { name: 'Identity and Access Management', id: 'least privilege', icon: G('identity_and_access_management'), use: 'Service accounts per layer', why: 'Least privilege for the pipeline and the app' },
     ],

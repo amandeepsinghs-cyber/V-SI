@@ -20,9 +20,12 @@ const waitIdle = async (p, ms = 90000) => { const t = Date.now(); await p.waitFo
   await p.goto(BASE + '/?view=web&journey=J-P31');
   await p.waitForSelector('.vi-demo-guide', { timeout: 20000 });
   const flow = p.locator('.vi-flow[data-flow="J-P31"]');
+  // journeys load from /api/v2/journeys after the guide renders (slower on Cloud Run): wait, don't count straight away
+  await flow.first().waitFor({ timeout: 20000 }).catch(() => {});
   ok('Anil\'s day is listed in the demo guide', (await flow.count()) === 1, (await p.locator('.vi-demo-guide').innerText()).slice(0, 160));
   const step = (i) => flow.locator(`.vi-demo-step[data-step="${i}"] .vi-demo-run`);
   if (!(await flow.locator('.vi-demo-step').count())) await flow.locator('button').first().click();
+  await flow.locator('.vi-demo-run').nth(7).waitFor({ timeout: 10000 }).catch(() => {});
   ok('journey has 8 runnable steps (persona + 7 beats)', (await flow.locator('.vi-demo-run').count()) === 8, String(await flow.locator('.vi-demo-run').count()));
 
   // 0 persona
