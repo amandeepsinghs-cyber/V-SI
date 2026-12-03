@@ -948,6 +948,17 @@ export const App: React.FC = () => {
             {webView ? 'Mobile' : 'Web'}
           </button>
 
+          {/* I-61: way back to the story deck (new tab, so the app conversation is kept); desktop top bar only */}
+          <a
+            href="/deck/"
+            target="_blank"
+            rel="noreferrer"
+            className="vi-deck-link inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-full border border-[#dadce0] bg-white text-[#003d73] hover:border-[#0066b3] hover:text-[#0066b3] whitespace-nowrap"
+            title="Open the executive deck in a new tab"
+          >
+            Deck ↗
+          </a>
+
 
           <button
             onClick={handleReset}
