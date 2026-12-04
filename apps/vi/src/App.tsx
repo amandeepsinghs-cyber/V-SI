@@ -872,8 +872,8 @@ export const App: React.FC = () => {
         <nav className="flex items-center gap-1 bg-[#f1f3f4] p-1 rounded-full">
           {[
             { id: 'mobile', num: 1, label: 'Mobile App' },
-            { id: 'architecture', num: 2, label: 'Architecture', badge: traces.length },
-            { id: 'capabilities', num: 3, label: 'Capabilities' },
+            { id: 'capabilities', num: 2, label: 'Capabilities' },
+            { id: 'architecture', num: 3, label: 'Architecture', badge: traces.length },
           ].map((t) => {
             const active = activeTab === t.id && !splitView;
             return (
