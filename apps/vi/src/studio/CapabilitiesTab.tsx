@@ -30,7 +30,7 @@ const ROWS: [string, string, string, string?][] = [
   ['Sound diagnosis', 'Gemini 4 Argon · audio', 'Hears grinding, knocking or squealing and links it to the part'],
   ['Vernacular, any Indian language', 'Gemini 4 Argon', "Answers in the worker's own language and script, by voice or text; 12 languages with checked SOP translations"],
   ['Real-time voice conversation', 'Gemini 3.8 Live · Vertex AI Live API', 'First word in about 1 s, interrupt anytime, looks through the camera on request'],
-  ['Natural spoken answers', 'Gemini 3.8 Flash TTS · voice Achernar', "Reads every answer aloud in the worker's language"],
+  ['Natural spoken answers', 'Gemini 3.8 Flash TTS · voice Aoede', "Reads every answer aloud in the worker's language"],
   ['Safety-verified answers', 'Vertex AI Vector Search + Gemini Embedding 2', 'Only reviewed Vedanta SOP lines, each tappable to open at that line'],
   ['SOP safety review', 'Gemini 4 Carbon (verifier)', 'Every SOP line passed a safety review before Vi may cite it'],
   ['Step-by-step guidance', 'Gemini 4 Argon + verified SOP lines', 'Safety rules first, then one step at a time, spoken'],

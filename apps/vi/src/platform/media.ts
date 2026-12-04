@@ -52,7 +52,7 @@ export function kindOf(mime: string): MediaKind {
 }
 
 // ---------------------------------------------------------------------------------------------- Vi's voice (D26)
-// Vi speaks with Gemini TTS (/api/v2/tts, voice Achernar), in whatever language the text is in. The browser speech
+// Vi speaks with Gemini TTS (/api/v2/tts, voice Aoede), in whatever language the text is in. The browser speech
 // engine is never used (robotic, one language). Sentences are synthesised in parallel and played in order.
 let currentAudio: HTMLAudioElement | null = null;
 let speakSeq = 0;

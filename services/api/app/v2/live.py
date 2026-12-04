@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api/v2/live", tags=["live"])
 LIVE_MODEL = os.environ.get("VSI_LIVE_MODEL", "gemini-3.8-live")
 LIVE_REGION = os.environ.get("VSI_LIVE_REGION", "asia-south1")
 MAX_S = int(os.environ.get("VSI_LIVE_MAX_S", "300"))
-VOICE = os.environ.get("VSI_LIVE_VOICE", "Achernar")  # calm, soft (D26); empty = model default
+VOICE = os.environ.get("VSI_LIVE_VOICE", "Aoede")  # I-72: same voice as Sagar Drishti (was Achernar, D26); empty = model default
 LIVE_LANG_CODE = os.environ.get("VSI_LIVE_LANG_CODE", "en-IN")  # I-45 Indian English accent; "" = model default
 
 

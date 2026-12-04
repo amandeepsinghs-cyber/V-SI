@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/v2", tags=["assist"])
 
 ASSIST_MODEL = os.environ.get("VSI_ASSIST_MODEL", genai.ANALYZE_MODEL)
 TTS_MODEL = os.environ.get("VSI_TTS_MODEL", "gemini-3.8-flash-tts")  # served on the global endpoint (404 in asia-south1)
-TTS_VOICE = os.environ.get("VSI_TTS_VOICE", "Achernar")  # soft, calm (probe 2026-11-29: Achernar / Sulafat / Aoede OK)
+TTS_VOICE = os.environ.get("VSI_TTS_VOICE", "Aoede")  # soft, calm (probe 2026-11-29: Achernar / Sulafat / Aoede OK)
 INTRO_EN = "Hello, I am Vi, your Vedanta Intelligence Agent. Please tell me how I can help."
 
 ASSIST_SYSTEM = (
