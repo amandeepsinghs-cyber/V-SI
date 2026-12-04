@@ -81,7 +81,7 @@ const waitAnswer = async (p, before, ms = 90000) => { const t = Date.now(); whil
   ok('C8 PDF upload answered', s >= 0 && await p.locator('.vi-user-media a').count() >= 1, `${s}s ` + (await p.evaluate(() => document.body.innerText)).slice(-160).replace(/\n/g, ' | '));
   ok('no page errors', p.errs.length === 0, JSON.stringify(p.errs));
   // T5 Live + recording: Live keeps running, mic paused only while recording, Live can see the camera
-  await p.click('button[title="New Voice Chat"]');
+  await p.click('button[title^="New conversation"]');
   await p.locator('button[title="Tap to speak"]').last().click();
   await p.waitForSelector('button[title="End live voice"]', { timeout: 15000 });
   if (await p.locator('.vi-live-min').count()) { await p.click('.vi-live-min'); await p.waitForTimeout(600); } // P7: back to chat, Live keeps running

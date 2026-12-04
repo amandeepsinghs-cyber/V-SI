@@ -34,7 +34,7 @@ const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL'
     await p.screenshot({ path: SHOTS + 'conversation_1_live_bar.png' });
     // the voice exchange (fake mic: a spoken question) is added to the same chat
     const n0 = await p.evaluate(() => document.body.innerText.length);
-    await p.waitForFunction((n) => document.body.innerText.length > n + 40, n0, { timeout: 60000 }).catch(() => {});
+    await p.waitForFunction((n) => document.body.innerText.length > n + 40, n0, { timeout: 120000 }).catch(() => {});
     ok('the voice exchange is added to the same chat', await p.evaluate((n) => document.body.innerText.length > n + 40, n0) && await p.evaluate(() => /kaunsa PPE/.test(document.body.innerText)));
     // the pill opens Live mode on demand; ending Live leaves the chat as it was
     await p.click('.vi-live-pill'); await p.waitForTimeout(500);

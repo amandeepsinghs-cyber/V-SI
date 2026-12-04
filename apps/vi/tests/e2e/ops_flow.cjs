@@ -69,7 +69,7 @@ const tickets = async (p) => { await p.click('button[title="Menu & History"]'); 
   await srep.waitForFunction(() => /(RPT|WCR|INC)-[A-Z0-9]{4,}/.test(document.body.innerText), null, { timeout: 60000 }).catch(() => {});
   ok('shift report opens for the approver', /Shift/i.test(await srep.evaluate(() => document.body.innerText))); await srep.close();
   // chat cards
-  await w.click('button[title="New Voice Chat"]');
+  await w.click('button[title^="New conversation"]');
   await ask(w, 'Did this lagging wear on the tail pulley happen before? What fixed it last time?');
   await w.waitForSelector('.vi-past-fix', { timeout: 45000 }).catch(() => {});
   ok('past-fix card shown', await w.locator('.vi-past-fix').count() >= 1, (await w.locator('.vi-past-fix').first().innerText().catch(() => '')).replace(/\n/g, ' | '));
