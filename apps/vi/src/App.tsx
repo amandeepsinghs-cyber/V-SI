@@ -868,15 +868,14 @@ export const App: React.FC = () => {
           <span className="text-[8.5px] font-bold uppercase tracking-[0.12em] text-[#00A651] mt-0.5 whitespace-nowrap">Vedanta Intelligence</span>
         </div>
 
-        {/* Center 5-Tab Pill Stepper + Split Tab */}
+        {/* Center tab pill stepper + Split Tab (I-69: SOPs & 3D tab removed; SOPs and 3D stay inside the app) */}
         <nav className="flex items-center gap-1 bg-[#f1f3f4] p-1 rounded-full">
           {[
             { id: 'mobile', num: 1, label: 'Mobile App' },
             { id: 'voice360', num: 2, label: 'Voice & Worker' },
-            { id: 'guides', num: 3, label: 'SOPs & 3D' },
-            { id: 'knowledge', num: 4, label: 'Requests' },
-            { id: 'architecture', num: 5, label: 'Architecture', badge: traces.length },
-            { id: 'capabilities', num: 6, label: 'Capabilities' },
+            { id: 'knowledge', num: 3, label: 'Requests' },
+            { id: 'architecture', num: 4, label: 'Architecture', badge: traces.length },
+            { id: 'capabilities', num: 5, label: 'Capabilities' },
           ].map((t) => {
             const active = activeTab === t.id && !splitView;
             return (
