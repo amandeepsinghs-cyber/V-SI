@@ -313,11 +313,14 @@ export const MobileApp: React.FC<Props> = ({
   const visibleMessages = messages.filter((m) => m.intent !== 'welcome');
   // P7: full-screen Live mode opens whenever Live starts; "Chat" minimises it while Live keeps running
   const [liveModeOpen, setLiveModeOpen] = useState(true);
+  const visibleMessagesRef = useRef(0);
+  visibleMessagesRef.current = visibleMessages.length;
   const [liveCameraRequest, setLiveCameraRequest] = useState(0); // I-48: camera menu → Live turns the camera on
   const pendingLiveCamera = useRef(false);
   useEffect(() => {
     if (micActive) {
-      setLiveModeOpen(true);
+      // I-77: with a conversation on screen, keep it visible — Live runs as a bar and each voice exchange is added to the chat
+      setLiveModeOpen(visibleMessagesRef.current === 0 || pendingLiveCamera.current);
       if (pendingLiveCamera.current) {
         pendingLiveCamera.current = false;
         setLiveCameraRequest((n) => n + 1);
@@ -336,6 +339,22 @@ export const MobileApp: React.FC<Props> = ({
       onToggleMic(); // start Live; the camera turns on as soon as Live mode opens
     }
   };
+  // I-74: when a photo / clip / file is checked while Live is running, Vi (Live) is told the result so the conversation carries on
+  const liveNoteRef = useRef<{ kind: string; from: number } | null>(null);
+  useEffect(() => {
+    const note = liveNoteRef.current;
+    if (!note || !micActive || !liveSay) return;
+    // the answer to THIS capture: the first assistant message after the worker's media message (not a Live chat line)
+    const rest = messages.slice(note.from);
+    const iMedia = rest.findIndex((m) => m.sender === 'user' && (m.metadata?.media_url || m.metadata?.photo_url));
+    if (iMedia < 0) return;
+    const answer = rest.slice(iMedia + 1).find((m) => m.sender === 'assistant');
+    if (!answer) return;
+    liveNoteRef.current = null;
+    const kind = note.kind;
+    const finding = (answer.text || '').replace(/\s+/g, ' ').slice(0, 600);
+    liveSay(`[The worker just sent a ${kind === 'image' ? 'photo' : kind}. Vi's deep check of it is on their screen: "${finding}". Tell them the result briefly in their language, keep the safety-first line, and ask what they want to do next.]`);
+  }, [messages, micActive, liveSay]);
   const inJourney = visibleMessages.length > 0 || uploadedPreview !== null || sending || (offline?.outbox.length ?? 0) > 0;
 
   // Sessions with at least 1 real turn, newest first
@@ -562,6 +581,7 @@ export const MobileApp: React.FC<Props> = ({
     setSendingKind(kind);
     setSending(true);
     try {
+      if (micActive) liveNoteRef.current = { kind, from: messages.length }; // I-74: a capture sent while Live is on → tell Live the result
       await onUploadMedia(file, question, ctrl.signal);
       setInputText('');
     } catch (err: any) {
@@ -755,14 +775,15 @@ export const MobileApp: React.FC<Props> = ({
           className={`w-10 h-10 rounded-full bg-white/90 backdrop-blur border border-[#e2e8f0] flex items-center justify-center text-[#0f172a] shadow-2xs hover:border-[#4285f4] transition cursor-pointer shrink-0 ${
             inJourney || drawerView !== 'none' ? 'opacity-100' : 'opacity-40'
           }`}
-          title="New Voice Chat"
+          title="New conversation (this one is kept in All Conversations)"
         >
           <Plus className="w-4 h-4" />
         </button>
       </div>
 
       {micActive && liveModeOpen && (
-        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} cameraRequest={liveCameraRequest} turn={liveTurn} firstName={user?.full_name.split(' ')[0] || 'You'} />
+        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} cameraRequest={liveCameraRequest} turn={liveTurn} firstName={user?.full_name.split(' ')[0] || 'You'}
+          onCapture={(k) => { setLiveModeOpen(false); if (k === 'upload') galleryInputRef.current?.click(); else setCameraMode(k); }} />
       )}
       {micActive && !liveModeOpen && (
         <button onClick={() => setLiveModeOpen(true)} className="vi-live-pill mx-4 mb-1 px-3 py-1.5 rounded-full bg-[#e8f0fe] border border-[#bfdbfe] text-[#1a56db] text-[11px] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">

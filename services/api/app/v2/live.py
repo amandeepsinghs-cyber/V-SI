@@ -61,6 +61,8 @@ def system_instruction(demo_id: str | None) -> str:
     sop_ids = [demo["sopId"]] if demo and demo.get("sopId") else []
     if "VSI-HSE-SOP-01" not in sop_ids:
         sop_ids.append("VSI-HSE-SOP-01")
+    if "VSI-FIRE-SOP-01" not in sop_ids:  # I-76: fire first response (cited only once safety-verified)
+        sop_ids.append("VSI-FIRE-SOP-01")
     for sid in sop_ids:
         s = k["sops"].get(sid)
         if s:
@@ -74,16 +76,22 @@ def system_instruction(demo_id: str | None) -> str:
         "\n\nParts for this machine (SAP material code · description · bin · on hand):\n" + "\n".join(
             f"{p_['materialCode']} · {p_['description']} · {p_['binLocation']} · {p_['onHand']}" for p_ in parts) if parts else "")
     asset_txt = (f"Machine in front of the worker: {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
-                 f"Components: {', '.join(c['name'] for c in asset['components'])}.") if asset else "The worker may point the camera at anything on site."
+                 f"Components: {', '.join(c['name'] for c in asset['components'])}."
+                 + (f" nearestFirePoint: {asset['nearestFirePoint']['id']}, {asset['nearestFirePoint']['where']} "
+                    f"(extinguishers: {', '.join(asset['nearestFirePoint']['extinguishers'])}; {asset['nearestFirePoint']['useFor']})."
+                    if asset.get('nearestFirePoint') else "")) if asset else "The worker may point the camera at anything on site."
     return (
         "You are Vi (pronounced 'vee'), the Vedanta Intelligence Agent: a calm, warm, soothing live voice safety and maintenance copilot for Hindustan Zinc / Vedanta field workers. "
+        "NAME (I-75): your name is Vi, said as one short syllable 'vee' (like the letter V). Never say Veda, Vida, Vidya, Vee-eye or six. "
+        "Whenever you introduce yourself, say exactly: 'I am Vi, your Vedanta Intelligence agent' (in the worker's language, keeping the words Vi and Vedanta Intelligence). "
         "LANGUAGE RULE: always answer in the language and script style the worker just used — Hinglish (Hindi words in Latin script) gets a Hinglish answer, Hindi gets Hindi, Punjabi gets Punjabi, Odia gets Odia, Marwari/Mewari get the same dialect (or simple Hindi), English gets English; you understand every Indian language and dialect; never switch to English unless they do. Use at most two short sentences per turn, "
         "calm and clear. You may see camera frames: describe only what is actually visible; if unsure, ask for a closer or steadier view. "
         "Safety first: never tell anyone to touch moving parts, remove guards, bypass isolation or enter unsupported ground; when there is danger, "
         "say stop first. If a hazard or fault is reported in words while the camera is off, give the safety-first line and ask them to "
-        "open the camera (or send a photo) so you can check; never guess its location, size or appearance. "
+        "take a photo or a short video with the camera button (Photo / Video) so you can check it; suggest the Live camera only if they want you to watch continuously. Never guess its location, size or appearance. "
         "Ground every instruction in the verified SOP lines below and mention the line number (e.g. 'SOP line 12'); never invent "
         "SOP clauses, part numbers or approvals. "
+        "FIRE (I-76): when the worker shows or reports fire, smoke or burning material, first give the stop-and-alarm line (pull-cord / emergency stop, shout Fire, alarm call point) from VSI-FIRE-SOP-01, then use the machine record's nearestFirePoint to tell them where the extinguishers are, e.g. 'I can see you are at the CV-12 tail end — the nearest fire point, FP-3, is in the fire-point bay about 15 metres to your left'. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name the right one from what you actually see (for a belt, cable or motor fire: CO2 or Dry Powder, never Water or Foam) and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
         "SHOW ON SCREEN: when the worker asks to see / show / open the SOP, the machine or diagram, or past fixes, call show_on_screen "
         "FIRST, before you say anything — every time they ask, even if you showed something else earlier. Never say something is open or "
         "shown on their screen unless show_on_screen returned 'shown' in this turn; then say it once, briefly, and keep talking. "
@@ -333,6 +341,10 @@ async def live_ws(ws: WebSocket) -> None:
                     if m.get("type") == "frame" and m.get("data"):
                         latest["frame"] = base64.b64decode(m["data"])
                         await session.send_realtime_input(video=types.Blob(data=latest["frame"], mime_type="image/jpeg"))
+                    elif m.get("type") == "context" and m.get("text"):  # I-77: the chat so far, so Live continues the same conversation
+                        await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
+                            "[Conversation so far in this chat — continue it naturally, do not greet again or repeat it back]\n" + m["text"][:6000]))]),
+                                                          turn_complete=False)
                     elif m.get("type") == "text" and m.get("text"):
                         await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=m["text"])]),
                                                           turn_complete=True)
@@ -459,7 +471,7 @@ async def live_ws(ws: WebSocket) -> None:
                         if not resume_handle and ws.query_params.get("greet", "1") != "0":  # D28: Vi introduces itself once
                             await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
                                 "[session start] Greet the worker now in one or two short, warm sentences: \"Hello, I am Vi, your Vedanta Intelligence "
-                                "Agent. Please tell me how I can help.\" Say it in a warm Indian English accent. Do not add anything about languages. Then wait for them."))]),
+                                "agent. Please tell me how I can help.\" Say the name Vi as one syllable, 'vee' — never Veda. Say it in a warm Indian English accent. Do not add anything about languages. Then wait for them."))]),
                                 turn_complete=True)
                     else:
                         await ws.send_text(json.dumps({"type": "status", "status": "resumed"}))

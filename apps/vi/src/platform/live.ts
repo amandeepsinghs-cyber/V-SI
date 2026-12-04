@@ -47,12 +47,16 @@ export async function startLive(opts: {
   onFinding?: (finding: any) => void;
   /** merge.md S4: Vi asks the app to open the SOP / machine card / past fixes on screen. */
   onShow?: (show: { what: 'sop' | 'machine' | 'past_fixes'; sopId?: string; n?: number | null; assetId?: string }) => void;
+  /** I-77: the conversation so far (text, photos, findings) — Live continues it instead of starting over. */
+  context?: string;
+  /** I-77: greet only when the conversation is new. */
+  greet?: boolean;
 }): Promise<LiveHandle> {
   const code = ''; // no access code in the Vi front end (Google sign-in only)
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = (resume?: string | null, reconnect = false) =>
     `${proto}://${location.host}/api/v2/live/ws?demoId=${encodeURIComponent(opts.demoId)}&ui=vi&code=${encodeURIComponent(code)}` +
-    (resume ? `&resume=${encodeURIComponent(resume)}` : '') + (reconnect ? '&greet=0' : '');
+    (resume ? `&resume=${encodeURIComponent(resume)}` : '') + (reconnect || opts.greet === false ? '&greet=0' : '');
   let ws = new WebSocket(url());
   ws.binaryType = 'arraybuffer';
   let resumeHandle: string | null = null; // P1: the server's session-resumption handle (sent as it changes)
@@ -145,6 +149,7 @@ export async function startLive(opts: {
       ready = true;
       reconnects = 0;
       window.clearTimeout(connectTimer);
+      if (!wasReady && !m.resumed && opts.context) ws.send(JSON.stringify({ type: 'context', text: opts.context }));
       queue.splice(0).forEach((t) => ws.send(JSON.stringify({ type: 'text', text: t })));
       opts.onState('live', wasReady || m.resumed ? 'resumed' : `${m.connectMs} ms`);
     }

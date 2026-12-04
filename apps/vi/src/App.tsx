@@ -116,6 +116,12 @@ export const App: React.FC = () => {
     setChatSessions(sessions);
     // Only populate active chat if a live session has started; NEVER auto-open old chats on login!
     const sid = currentSessId ?? activeSessionId;
+    // I-77: a late refresh for a conversation that is no longer open (e.g. Live just ended, then New conversation) must not
+    // put the old chat back on screen
+    if (currentSessId && activeSidRef.current && currentSessId !== activeSidRef.current) {
+      setTraces(tr.traces); setCallCounts(tr.call_counts); setLastLatencyMs(tr.last_latency_ms); setCachedAssets(cache.assets);
+      return;
+    }
     if (sid) {
       const activeSess = sessions.find((s) => s.session_id === sid);
       setMessages(activeSess ? activeSess.messages : []);
@@ -574,8 +580,13 @@ export const App: React.FC = () => {
     setLiveCaption('Connecting to Vi…');
     let wasLive = false;
     try {
+      // I-77: one conversation across typing, photos, video and voice — Live gets what was said and found so far
+      const convo = messages.filter((m) => m.intent !== 'welcome').slice(-12)
+        .map((m) => `${m.sender === 'user' ? 'Worker' : 'Vi'}: ${(m.text || '').replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
       const handle = await startLive({
         demoId: user.demo_id || 'OPEN',
+        context: convo || undefined,
+        greet: !convo,
         grabFrame: () => cameraBus.grab?.() ?? null, // Live sees the camera only while the camera screen is open
         onState: (st, info) => {
           if (st === 'connecting' && info === 'reconnecting') {
