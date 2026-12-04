@@ -91,6 +91,12 @@ async def live_flow(finding: str) -> None:
             raw = await ws.recv()
             if not isinstance(raw, bytes) and json.loads(raw).get("type") == "ready":
                 break
+        # (0) fire only SAID, camera off → stop-and-alarm + ask for a video / photo; no fire point yet (I-78)
+        await ws.send(json.dumps({"type": "text", "text": "Conveyor belt pe aag lag gayi hai!"}))
+        z = await recv_turn(ws)
+        ok("0: fire said in words → asks for a video / photo / camera", bool(re.search(r"camera|कैमरा|video|वीडियो|photo|फोटो|tasveer", z, re.I)), z)
+        ok("0: fire said in words → stop / alarm first", bool(re.search(r"pull.?cord|emergency stop|rok|रोक|alarm|अलार्म", z, re.I)), z)
+        ok("0: fire said in words → no fire point before seeing it", not re.search(r"FP-?3|fire.?point", z, re.I), z)
         await ws.send(json.dumps({"type": "text", "text": (
             f"[The worker just sent a video. Vi's deep check of it is on their screen: \"{finding[:500]}\". Tell them the result briefly in "
             "their language, keep the safety-first line, and ask what they want to do next.]")}))
