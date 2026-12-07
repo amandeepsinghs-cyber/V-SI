@@ -38,6 +38,7 @@ const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL'
     });
     ok(`${w}x${h} home: one screen, input visible, no page scroll`, !home.hx && !home.vy && home.inputBottom <= home.vh, JSON.stringify(home));
     ok(`${w}x${h} home: no fixed language list`, home.anyLang && !home.list);
+    ok(`${w}x${h} phone: no Deck button on the worker screen (I-61)`, !(await p.locator('.vi-deck-link').isVisible().catch(() => false)));
     await ctx.close();
   }
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, ...AUTH }); const p = await ctx.newPage();
@@ -45,5 +46,14 @@ const fails = []; const ok = (n, c, i = '') => { console.log(c ? 'PASS' : 'FAIL'
   const nav = await p.evaluate(() => ({ h: Math.round(document.querySelector('header').getBoundingClientRect().height), hx: document.documentElement.scrollWidth > window.innerWidth + 1, navH: Math.round(document.querySelector('nav').getBoundingClientRect().height) }));
   ok('desktop top bar: one line, no sideways scroll', nav.navH <= 44 && !nav.hx, JSON.stringify(nav));
   await p.screenshot({ path: SHOTS + 'desktop_topbar.png' });
+  // I-61: a visible way back to the deck from the app (new tab), at 1440 and 1280, without wrapping the top bar
+  for (const [w, h] of [[1440, 900], [1280, 800]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(300);
+    const d = await p.evaluate(() => { const a = document.querySelector('.vi-deck-link'); if (!a) return null; const r = a.getBoundingClientRect();
+      return { href: a.getAttribute('href'), target: a.getAttribute('target'), vis: r.width > 0 && r.right <= innerWidth && r.top >= 0, navH: Math.round(document.querySelector('nav').getBoundingClientRect().height), hx: document.documentElement.scrollWidth > innerWidth + 1 }; });
+    ok(`${w}x${h} top bar: "Deck ↗" visible, opens /deck/ in a new tab, bar still one line`, !!d && d.vis && d.href === '/deck/' && d.target === '_blank' && d.navH <= 44 && !d.hx, JSON.stringify(d));
+  }
+  const deckRes = await ctx.request.get(BASE + '/deck/');
+  ok('deck link target loads', deckRes.status() === 200 && /Vedanta/.test(await deckRes.text()), deckRes.status());
   await b.close(); console.log('RESULT', fails.length ? fails : 'ALL PASS');
 })().catch((e) => { console.log('CRASH', String(e).slice(0, 300)); process.exit(1); });

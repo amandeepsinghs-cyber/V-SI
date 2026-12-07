@@ -5,7 +5,10 @@ import {
   Box,
   Building2,
   Camera,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   FileText,
   History,
   Image as ImageIcon,
@@ -16,7 +19,10 @@ import {
   Menu,
   MessageSquare,
   Mic,
+  MicOff,
+  Pause,
   Phone,
+  Play,
   Plus,
   Send,
   Shield,
@@ -37,14 +43,21 @@ import { GuideCard } from './GuideCard';
 import { FieldPackView, OfflineStrip, OutboxCards, type OfflineProps } from './OfflineViews';
 import { UrgentAlert } from './UrgentAlert';
 import { LiveMode } from './LiveMode';
+import { TicketDetailSheet } from './TicketDetailSheet';
 import { setSimulatedOffline } from '../platform/offline';
+import { playApprovalChime, playUrgentBeep } from '../platform/alertSound';
 import { DemoGuide, type DemoAction } from '../studio/DemoGuide';
 import { api } from '../platform/api';
 import type {
+  CameraActionPrompt,
   ChatMessage,
   ChatSession,
   DirectoryProfile,
+  EarlyManagerAlert,
   GeoContext,
+  HazardCard,
+  HazardWindow,
+  SafetyChecklist,
   Schematic3D,
   TicketRecord,
   UserProfile,
@@ -65,8 +78,14 @@ interface Props {
   defaultSchematic: Schematic3D | null;
   geoContext: GeoContext | null;
   micActive: boolean;
+  liveConnected?: boolean;
+  micMuted?: boolean;
   liveCaption?: string;
+  voiceMode?: 'live' | 'tts';
+  onToggleVoiceMode?: () => void;
   onToggleMic: () => void;
+  onStopLive?: () => void;
+  onSendPhotoToLive?: (file: File, caption?: string, respondNow?: boolean) => Promise<void>;
   onSendVoiceAudio: (audioBlob: Blob, signal?: AbortSignal) => Promise<any>;
   onUseRealGPS: () => void;
   onLogin: (email: string, password: string) => Promise<void>;
@@ -82,12 +101,19 @@ interface Props {
     severity?: string;
     sop_reference?: string;
     photo_url?: string;
+    attachments?: string[];
     ticket_type?: string;
     queue_name?: string;
     completed_steps?: string[];
+    corrective_action?: string;
+    can_handle_locally?: boolean;
+    hazard_id?: string;
+    geo?: any;
   }) => Promise<void>;
-  onUploadMedia: (file: File, prompt?: string, signal?: AbortSignal) => Promise<void>;
+  onUploadMedia: (file: File, prompt?: string, signal?: AbortSignal, audioBlob?: Blob | null) => Promise<void>;
   onSendSample: (sampleId: string, label: string, prompt?: string, signal?: AbortSignal) => Promise<void>;
+  onSelectSiteGeo?: (siteId: string, zoneId?: string) => void;
+  onTriggerProactiveAlert?: () => Promise<void>;
   /** Live is on: speak a line through it (returns false when Live is off). */
   liveSay?: (text: string) => boolean;
   /** Deep link ?screen=requests|library|journey */
@@ -99,6 +125,10 @@ interface Props {
   liveSpeaking?: boolean;
   /** I-49: current Live exchange as text (what the worker said, what Vi says) */
   liveTurn?: { user: string; model: string };
+  /** Deterministic 5-Hazard Studio catalog + open windows + window opener */
+  hazardsCatalog?: HazardCard[];
+  hazardWindows?: HazardWindow[];
+  onOpenHazardWindow?: (card: HazardCard, view?: HazardWindow['activeView']) => void;
 }
 
 // Example questions only. Vi understands any Indian language; nothing here fixes a language (D43).
@@ -204,8 +234,14 @@ export const MobileApp: React.FC<Props> = ({
   defaultSchematic,
   geoContext,
   micActive,
+  liveConnected = false,
+  micMuted = false,
   liveCaption = '',
+  voiceMode = 'live',
+  onToggleVoiceMode,
   onToggleMic,
+  onStopLive,
+  onSendPhotoToLive,
   onSendVoiceAudio,
   onUseRealGPS,
   onLogin,
@@ -217,9 +253,14 @@ export const MobileApp: React.FC<Props> = ({
   onConfirmTicket,
   onUploadMedia,
   onSendSample,
+  onSelectSiteGeo,
+  onTriggerProactiveAlert,
   liveSay,
   initialScreen,
   onSelectGuideAction,
+  hazardsCatalog = [],
+  hazardWindows = [],
+  onOpenHazardWindow,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerView, setDrawerView] = useState<'none' | 'tickets' | 'history' | 'profile' | 'handover' | 'library' | 'journey' | 'offline'>(
@@ -256,10 +297,20 @@ export const MobileApp: React.FC<Props> = ({
   const openReport = (type: 'shift' | 'wcr' | 'incident', ticketId?: string) =>
     runTicketAction(ticketId || 'shift', async () => {
       const tab = window.open('', '_blank');
-      const rep = await api.makeReport(type, ticketId);
-      if (tab) tab.location.href = rep.url;
-      else window.location.href = rep.url;
-      return `${rep.kind || 'Report'} ${rep.report_id} is ready.`;
+      if (tab) {
+        tab.document.write(
+          '<!doctype html><html><head><title>Generating Vedanta Report…</title></head><body style="font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f8fafc;color:#0f172a;"><div style="text-align:center;"><div style="font-size:18px;font-weight:800;color:#005298;">Generating Vedanta Incident Report…</div><p style="font-size:13px;color:#475569;margin-top:8px;">Compiling field photos, video evidence, GPS coordinates, and verified SOP citations.</p></div></body></html>',
+        );
+      }
+      try {
+        const rep = await api.makeReport(type, ticketId);
+        if (tab) tab.location.href = rep.url;
+        else window.location.href = rep.url;
+        return `${rep.kind || 'Report'} ${rep.report_id} is ready.`;
+      } catch (err) {
+        if (tab) tab.close();
+        throw err;
+      }
     });
     const [loginErr, setLoginErr] = useState('');
   const [inputText, setInputText] = useState('');
@@ -281,6 +332,38 @@ export const MobileApp: React.FC<Props> = ({
   const [confirmedTickets, setConfirmedTickets] = useState<Record<number, 'confirmed' | 'dismissed'>>({});
   const [confirmingTicketIdx, setConfirmingTicketIdx] = useState<number | null>(null);
   const [expandedVideoIdx, setExpandedVideoIdx] = useState<number | null>(null);
+  const [stagedMedia, setStagedMedia] = useState<{
+    file: File;
+    previewUrl: string;
+    isVideo: boolean;
+    name: string;
+    serverUrl?: string;
+    uploading?: boolean;
+  } | null>(null);
+  const [gpsOpen, setGpsOpen] = useState(false);
+  const [popupCorrective, setPopupCorrective] = useState('');
+  const [recordingTaggedVoice, setRecordingTaggedVoice] = useState(false);
+  const taggedRecRef = useRef<MediaRecorder | null>(null);
+  const taggedChunksRef = useRef<Blob[]>([]);
+  const [managerPopupTicket, setManagerPopupTicket] = useState<TicketRecord | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [liveChecklist, setLiveChecklist] = useState<SafetyChecklist | null>(null);
+  const [checklistCollapsed, setChecklistCollapsed] = useState(false);
+  const [pendingCameraCta, setPendingCameraCta] = useState<CameraActionPrompt | null>(null);
+  const [managerAlertBanner, setManagerAlertBanner] = useState<EarlyManagerAlert | null>(null);
+  const [activeVoiceVisual, setActiveVoiceVisual] = useState<{
+    card: HazardCard;
+    view: '3d' | 'blueprint' | '3d_and_blueprint' | 'video' | 'kit';
+    videoMode: 'lms' | 'veo';
+    dynamicScene?: DynamicScene3D | null;
+    loadingLive3D?: string;
+    atIndex?: number;
+  } | null>(null);
+  const voiceVisualAnchorRef = useRef<HTMLDivElement | null>(null);
+  const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const [submittingChecklistTicket, setSubmittingChecklistTicket] = useState(false);
+  const seenTicketIdsRef = useRef<Set<string>>(new Set());
+  const ticketsInitRef = useRef(false);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [visualError, setVisualError] = useState<string | null>(null);
   const [requestedVisualMode, setRequestedVisualMode] = useState<'none' | 'blueprint' | '3d'>('none');
@@ -302,46 +385,122 @@ export const MobileApp: React.FC<Props> = ({
     api.getSamples().then((r) => setSamples(r.samples || [])).catch(() => setSamples([]));
   }, [showCaptureSheet, user]);
   const [sendError, setSendError] = useState<string | null>(null);
+  const prevSessionIdRef = useRef<string | null>(activeSessionId);
   useEffect(() => {
+    const prev = prevSessionIdRef.current;
+    prevSessionIdRef.current = activeSessionId;
+    // Do NOT wipe UI state (like camera/upload buttons) when Turn 1 assigns a new session ID from empty/null!
+    if (!prev && activeSessionId) return;
+    if (prev === activeSessionId) return;
     setCheckedSteps({});
     setConfirmedTickets({});
+    setLiveChecklist(null);
+    setPendingCameraCta(null);
+    setChecklistCollapsed(false);
+    setManagerAlertBanner(null);
+    setActiveVoiceVisual(null);
+    setSelectedTicketId(null);
     setSendError(null);
   }, [activeSessionId]);
+
+  // Sync voice-checked boxes persisted inside m.metadata.sop.checked_indices into checkedSteps
+  useEffect(() => {
+    const visible = messages.filter((m) => m.intent !== 'welcome');
+    setCheckedSteps((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      visible.forEach((m, idx) => {
+        const indices: number[] = Array.isArray(m.metadata?.sop?.checked_indices) ? m.metadata.sop.checked_indices : [];
+        for (const si of indices) {
+          const key = `${idx}-${si}`;
+          if (!next[key]) {
+            next[key] = true;
+            changed = true;
+          }
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [messages]);
+
+  // Standalone Manager/Approver urgent beep + flashing red pop-up right inside MobileApp!
+  useEffect(() => {
+    if (!user || !isApprover) {
+      ticketsInitRef.current = false;
+      seenTicketIdsRef.current = new Set();
+      setManagerPopupTicket(null);
+      return;
+    }
+    if (ticketsInitRef.current) {
+      const fresh = tickets.find((t) => !seenTicketIdsRef.current.has(t.ticket_id) && t.raw_status === 'pending_approval');
+      if (fresh) {
+        setManagerPopupTicket(fresh);
+        playUrgentBeep();
+      }
+    }
+    seenTicketIdsRef.current = new Set(tickets.map((t) => t.ticket_id));
+    ticketsInitRef.current = true;
+  }, [tickets, user?.user_id, isApprover]);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const visibleMessages = messages.filter((m) => m.intent !== 'welcome');
-  // P7: full-screen Live mode opens whenever Live starts; "Chat" minimises it while Live keeps running
-  const [liveModeOpen, setLiveModeOpen] = useState(true);
+  // Keep voice INLINE inside the same chat! Only open full-screen <LiveMode> when the worker explicitly chooses Camera -> Live.
+  const [liveModeOpen, setLiveModeOpen] = useState(false);
   const [liveCameraRequest, setLiveCameraRequest] = useState(0); // I-48: camera menu → Live turns the camera on
   const pendingLiveCamera = useRef(false);
   useEffect(() => {
-    if (micActive) {
-      setLiveModeOpen(true);
+    if (liveConnected) {
       if (pendingLiveCamera.current) {
         pendingLiveCamera.current = false;
+        setLiveModeOpen(true);
         setLiveCameraRequest((n) => n + 1);
       }
     } else {
+      setLiveModeOpen(false);
       setLiveCameraRequest(0);
     }
-  }, [micActive]);
+  }, [liveConnected, micActive]);
   const startLiveCamera = () => {
     setShowCaptureSheet(false);
-    if (micActive) {
+    setPendingCameraCta(null);
+    if (liveConnected) {
       setLiveModeOpen(true);
       setLiveCameraRequest((n) => n + 1);
     } else {
       pendingLiveCamera.current = true;
-      onToggleMic(); // start Live; the camera turns on as soon as Live mode opens
+      onToggleMic(); // start Live; the camera turns on as soon as Live connects
     }
   };
-  const inJourney = visibleMessages.length > 0 || uploadedPreview !== null || sending || (offline?.outbox.length ?? 0) > 0;
+  const inJourney =
+    visibleMessages.length > 0 ||
+    uploadedPreview !== null ||
+    sending ||
+    (offline?.outbox.length ?? 0) > 0 ||
+    Boolean(liveTurn.user || liveTurn.model || liveChecklist || managerAlertBanner || activeVoiceVisual || pendingCameraCta);
 
   // Sessions with at least 1 real turn, newest first
   const meaningfulSessions = chatSessions.filter(
     (s) => (s.messages || []).filter((m) => m.intent !== 'welcome').length > 0,
   );
+
+  // Auto-scroll smoothly to the latest spoken word, uploaded media, or visual card in chronological order
+  useEffect(() => {
+    if (drawerView !== 'none') return;
+    const id = window.requestAnimationFrame(() => {
+      chatBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [
+    drawerView,
+    visibleMessages.length,
+    liveTurn.user,
+    liveTurn.model,
+    activeVoiceVisual,
+    pendingCameraCta,
+    pendingUserMsg,
+    sending,
+  ]);
 
   // Wire functional Android System Navigation Bar (< Back, ○ Home, □ Recents)
   useEffect(() => {
@@ -407,13 +566,154 @@ export const MobileApp: React.FC<Props> = ({
       if (a.type === 'open' && a.url) window.open(a.url, '_blank');
     };
     window.addEventListener('vi-demo', onDemo);
-    // merge.md S4: Vi opens the SOP / machine card / past fixes while it keeps talking (sheets sit above Live mode)
+    // Voice-to-Action: open ONLY the requested view (Video, 3D, or Blueprint), show top Checklist, Manager Alert, or Camera CTA!
     const onShow = (ev: Event) => {
-      const sh = (ev as CustomEvent<{ what: string; sopId?: string; n?: number | null; assetId?: string }>).detail;
+      const sh = (
+        ev as CustomEvent<{
+          what: string;
+          sopId?: string;
+          n?: number | null;
+          assetId?: string;
+          hazard_card?: HazardCard;
+          scene?: DynamicScene3D;
+          blueprint_url?: string;
+          machine_name?: string;
+          focus_action?: string;
+          auto_open_view?: '3d' | 'blueprint' | 'video';
+          checklist?: SafetyChecklist;
+          alert?: EarlyManagerAlert;
+          camera_cta?: CameraActionPrompt;
+        }>
+      ).detail;
       if (!sh) return;
       if (sh.what === 'sop' && sh.sopId) setSopOpen({ sopId: sh.sopId, n: sh.n ?? undefined });
       else if (sh.what === 'machine' && sh.assetId) setMachineOpen({ assetId: sh.assetId });
       else if (sh.what === 'past_fixes') { setLiveModeOpen(false); setDrawerView('library'); }
+      else if (sh.what === 'close_visual') {
+        setActiveVoiceVisual(null);
+      } else if (sh.what === 'live_3d' || sh.what === 'live_3d_request') {
+        const makeLiveCardStub = (title: string, sub: string, sop: string, bp: string): HazardCard => {
+          const br = (priority: 'P1' | 'P3') => ({
+            mode: (priority === 'P1' ? 'major_abrupt' : 'minor_kit') as 'minor_kit' | 'major_abrupt',
+            label: 'Live CAD',
+            badge: 'LIVE CAD',
+            summary: sub,
+            can_handle_locally: true,
+            evacuation_distance: '0m',
+            steps: [],
+            cta_label: 'Inspect 3D',
+            ticket: { title: '', finding: '', action_type: '', priority, approver: '' },
+          });
+          return {
+            hazard_id: 'jaw_crusher_ops',
+            title,
+            short_title: title,
+            subtitle: sub,
+            category: 'Live CAD Synthesis',
+            sop_id: sop,
+            scene_3d_key: 'jaw_crusher',
+            video_url: '',
+            poster_url: '',
+            blueprint_url: bp,
+            kit_photo_url: '',
+            accent_color: '#1a73e8',
+            kit_name: title,
+            kit_location: '',
+            kit_items: [],
+            severity: 'minor_kit',
+            initial_view: '3d',
+            minor_kit: br('P3'),
+            major_abrupt: br('P1'),
+            active_branch: br('P3'),
+          };
+        };
+        if (sh.what === 'live_3d' && sh.scene) {
+          const dyn = sh.scene;
+          const syntheticCard = makeLiveCardStub(
+            dyn.title || 'Live CAD 3D Assembly',
+            dyn.subtitle || 'Blueprint-to-3D + Live Search',
+            dyn.sop_reference || 'LIVE-CAD',
+            sh.blueprint_url || dyn.blueprint_url || '',
+          );
+          setActiveVoiceVisual({ card: syntheticCard, view: '3d', videoMode: 'veo', dynamicScene: dyn, atIndex: visibleMessages.length });
+          setDrawerView('none');
+          setTimeout(() => voiceVisualAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 100);
+        } else if (sh.what === 'live_3d_request' && sh.machine_name) {
+          const mName = sh.machine_name;
+          const fAct = sh.focus_action || 'Key controls & buttons';
+          const stubCard = makeLiveCardStub(
+            `${mName} · Live Blueprint → CAD 3D`,
+            'Researching OEM specs & SOPs · Building 3D…',
+            'SEARCH + SOP',
+            '',
+          );
+          setActiveVoiceVisual({
+            card: stubCard,
+            view: '3d',
+            videoMode: 'veo',
+            loadingLive3D: `Searching OEM specs & internal SOPs · building CAD 3D for ${mName}…`,
+            atIndex: visibleMessages.length,
+          });
+          setDrawerView('none');
+          setTimeout(() => voiceVisualAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 100);
+          api.generateDynamic3D({ machine_name: mName, focus_action: fAct })
+            .then((res) => {
+              if (!res?.scene) return;
+              setActiveVoiceVisual((prev) =>
+                prev && prev.loadingLive3D
+                  ? {
+                      ...prev,
+                      card: {
+                        ...prev.card,
+                        title: res.scene.title || prev.card.title,
+                        subtitle: res.scene.subtitle || prev.card.subtitle,
+                        sop_id: res.scene.sop_reference || 'LIVE-CAD',
+                        blueprint_url: res.scene.blueprint_url || '',
+                      },
+                      dynamicScene: res.scene,
+                      loadingLive3D: undefined,
+                    }
+                  : prev,
+              );
+            })
+            .catch(() => {
+              setActiveVoiceVisual(null);
+            });
+        }
+      } else if (sh.what === 'hazard' && sh.hazard_card && sh.auto_open_view) {
+        const raw: string = sh.auto_open_view;
+        const view: '3d' | 'blueprint' | '3d_and_blueprint' | 'video' | 'kit' =
+          raw === 'video'
+            ? 'video'
+            : raw === 'kit'
+              ? 'kit'
+              : raw === '3d_and_blueprint'
+                ? '3d_and_blueprint'
+                : raw === 'blueprint'
+                  ? 'blueprint'
+                  : '3d';
+        setActiveVoiceVisual({
+          card: sh.hazard_card,
+          view,
+          videoMode: sh.hazard_card?.youtube_id ? 'lms' : 'veo',
+          dynamicScene: null,
+          atIndex: visibleMessages.length,
+        });
+        setDrawerView('none');
+        setTimeout(() => voiceVisualAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 100);
+      } else if (sh.what === 'checklist' && sh.checklist) {
+        // Checklist is tracked internally by Vi; keep screen clean without a cluttered checklist box
+        setPendingCameraCta(null);
+      } else if (sh.what === 'camera_cta' && sh.camera_cta) {
+        setPendingCameraCta(sh.camera_cta);
+      } else if (sh.what === 'manager_notified' && sh.alert) {
+        setManagerAlertBanner(sh.alert);
+        try {
+          playUrgentBeep();
+        } catch {
+          /* ignore audio block */
+        }
+      }
     };
     window.addEventListener('vi-show', onShow);
     const onVoice = (ev: Event) => {
@@ -453,6 +753,11 @@ export const MobileApp: React.FC<Props> = ({
 
   const handleStartFresh = () => {
     setUploadedPreview(null);
+    setLiveChecklist(null);
+    setChecklistCollapsed(false);
+    setPendingCameraCta(null);
+    setManagerAlertBanner(null);
+    setActiveVoiceVisual(null);
     setRequestedVisualMode('none');
     setDrawerView('none');
     setDrawerOpen(false);
@@ -461,6 +766,11 @@ export const MobileApp: React.FC<Props> = ({
 
   const handleResumeSession = (sid: string) => {
     setUploadedPreview(null);
+    setLiveChecklist(null);
+    setChecklistCollapsed(false);
+    setPendingCameraCta(null);
+    setManagerAlertBanner(null);
+    setActiveVoiceVisual(null);
     setRequestedVisualMode('none');
     setDrawerView('none');
     setDrawerOpen(false);
@@ -474,13 +784,48 @@ export const MobileApp: React.FC<Props> = ({
     setStoppedNotice(true);
   };
 
+  const collectSessionEvidence = () => {
+    const photos: string[] = [];
+    const seenPhotos = new Set<string>();
+    const steps: string[] = [];
+    const seenSteps = new Set<string>();
+    visibleMessages.forEach((m, idx) => {
+      const p = m.metadata?.photo_url || m.metadata?.media_url;
+      if (p && typeof p === 'string' && (p.startsWith('/') || p.startsWith('http')) && !seenPhotos.has(p)) {
+        seenPhotos.add(p);
+        photos.push(p);
+      }
+      const msgSteps: string[] = m.metadata?.sop?.steps || [];
+      msgSteps.forEach((st, si) => {
+        if (checkedSteps[`${idx}-${si}`] && !seenSteps.has(st)) {
+          seenSteps.add(st);
+          steps.push(st);
+        }
+      });
+    });
+    if (liveChecklist) {
+      liveChecklist.steps.forEach((st, si) => {
+        if (liveChecklist.checked_indices.includes(si) && !seenSteps.has(st)) {
+          seenSteps.add(st);
+          steps.push(st);
+        }
+      });
+    }
+    return { photos, steps };
+  };
+
   const handleConfirmProposedTicket = async (msgIdx: number, proposed: any) => {
     setConfirmingTicketIdx(msgIdx);
     try {
-      // Automatically attach every Level-1 checkbox step the worker completed in this chat!
-      const msgSteps: string[] = visibleMessages[msgIdx]?.metadata?.sop?.steps || [];
-      const doneSteps = msgSteps.filter((_, si) => checkedSteps[`${msgIdx}-${si}`]);
-      await onConfirmTicket({ ...proposed, completed_steps: doneSteps });
+      // Automatically attach ALL photos uploaded in this chat & ALL safety steps ticked by the worker!
+      const { photos, steps } = collectSessionEvidence();
+      const mergedAttachments = Array.from(new Set([...(proposed.attachments || []), ...(proposed.photo_url ? [proposed.photo_url] : []), ...photos])).filter(Boolean);
+      await onConfirmTicket({
+        ...proposed,
+        photo_url: proposed.photo_url || mergedAttachments[0] || '',
+        attachments: mergedAttachments,
+        completed_steps: steps,
+      });
       setConfirmedTickets((p) => ({ ...p, [msgIdx]: 'confirmed' }));
       setVoiceFeedback(`Sent to ${proposed.queue_name || 'the approver'} for approval.`);
     } finally {
@@ -488,8 +833,69 @@ export const MobileApp: React.FC<Props> = ({
     }
   };
 
+  const handleSubmitChecklistTicket = async () => {
+    if (!liveChecklist || submittingChecklistTicket) return;
+    setSubmittingChecklistTicket(true);
+    try {
+      const { photos, steps } = collectSessionEvidence();
+      const hazTitle = liveChecklist.title || 'Field Safety Incident';
+      const sopAndQueue: Record<string, { sop: string; queue: string }> = {
+        ppe_safety_gear: { sop: 'VSI-PPE-SOP-01', queue: 'Area Supervisor & Safety Stores' },
+        jaw_crusher_ops: { sop: 'VSI-CRUSH-SOP-01', queue: 'Crusher Deck Shift Supervisor' },
+        overhead_jib_crane: { sop: 'VSI-CRANE-SOP-01', queue: 'Workshop Crane Rigging & Maintenance' },
+        hydraulic_torque_wrench: { sop: 'VSI-TORQUE-SOP-01', queue: 'Mechanical Bolting & Tooling Lead' },
+        oil_spill: { sop: 'VSI-HSE-SOP-01', queue: 'HSE & Shift Supervisor Dispatch Queue' },
+        caustic_acid_spill: { sop: 'VSI-CHEM-SOP-01', queue: 'EHS Spill + Mechanical/Piping Maintenance' },
+        molten_metal_spill: { sop: 'VSI-MOLTEN-SOP-01', queue: 'Casthouse/Smelter Emergency + Furnace Repair' },
+        pit_ramp_flooding: { sop: 'VSI-FLOOD-SOP-01', queue: 'Mine Ops / Dewatering & Slope Inspection' },
+        fire_extinguisher: { sop: 'VSI-FIRE-SOP-01', queue: 'Emergency Response + Electrical/Fire Safety' },
+        gas_leak: { sop: 'VSI-GAS-SOP-01', queue: 'Emergency Gas Rescue & HSE Control' },
+        loto_isolation: { sop: 'VSI-LOTO-SOP-01', queue: 'Electrical Isolation & Shift Supervisor' },
+        working_at_height: { sop: 'VSI-WAH-SOP-01', queue: 'Safety Scaffolding & Shift Supervisor' },
+      };
+      const route = sopAndQueue[liveChecklist.hazard_id] || { sop: 'VSI-HSE-SOP-01', queue: 'HSE & Shift Supervisor Dispatch Queue' };
+      const isHaz = liveChecklist.is_hazard !== false;
+      await onConfirmTicket({
+        title: isHaz ? `${hazTitle} — Formal Incident Report` : `${hazTitle} — Field Ops Checklist`,
+        summary: `Reported by ${user?.full_name || 'Ground Worker'}. Completed ${steps.length}/${liveChecklist.steps.length} safety checklist steps in live Vi session.${photos.length ? ` ${photos.length} field evidence item(s) attached.` : ''}`,
+        asset_id: user?.asset_id || 'CV-12',
+        severity: isHaz ? 'P1' : 'P2',
+        sop_reference: route.sop,
+        photo_url: photos[0] || '',
+        attachments: photos,
+        ticket_type: isHaz ? 'hazard_report' : 'ops_checklist',
+        queue_name: route.queue,
+        completed_steps: steps,
+        hazard_id: liveChecklist.hazard_id,
+        geo: geoContext || undefined,
+      });
+      setVoiceFeedback(
+        isHaz
+          ? 'Incident report logged to Shift Supervisor for approval & team dispatch.'
+          : 'Checklist summary logged to Supervisor queue.',
+      );
+      liveSay?.('[system update] Worker logged the formal incident report to the Shift Supervisor with all photos and checked steps. Confirm briefly.');
+    } finally {
+      setSubmittingChecklistTicket(false);
+    }
+  };
+
   const handleSend = async (textOverride?: string, photoLabel = '', photoUrl = '') => {
     const txt = (textOverride ?? inputText).trim();
+    if (stagedMedia && !textOverride) {
+      const snap = stagedMedia;
+      const persistedUrl = snap.serverUrl || snap.previewUrl;
+      setUploadedPreview({ url: persistedUrl, isVideo: snap.isVideo, name: snap.name });
+      setStagedMedia(null);
+      setInputText('');
+      // If Live voice is already on in this chat, stream photo OR video keyframes straight into Live (<1s)!
+      if (liveConnected && (snap.file.type.startsWith('image/') || snap.isVideo) && onSendPhotoToLive) {
+        await onSendPhotoToLive(snap.file, txt, true);
+        return;
+      }
+      await sendMedia(snap.file, txt, undefined, persistedUrl);
+      return;
+    }
     if (!txt || sending) return;
     const low = txt.toLowerCase();
     setVoiceFeedback(null);
@@ -546,15 +952,15 @@ export const MobileApp: React.FC<Props> = ({
     }
   };
 
-  // One path for everything the worker shows Vi: camera photo / video / sound, or a file from the gallery.
-  const sendMedia = async (file: File, question: string) => {
+  // One path for everything the worker shows Vi: camera photo / video / sound, or a file from the gallery (optionally paired with a voice note).
+  const sendMedia = async (file: File, question: string, audioBlob?: Blob | null, keepPreviewUrl?: string) => {
     if (sending) return;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setStoppedNotice(false);
     setSendError(null);
     const kind = kindOf(file.type || '');
-    setUploadedPreview(null);
+    if (!keepPreviewUrl) setUploadedPreview(null);
     setCameraMode(null);
     setShowCaptureSheet(false);
     setDrawerView('none');
@@ -562,7 +968,7 @@ export const MobileApp: React.FC<Props> = ({
     setSendingKind(kind);
     setSending(true);
     try {
-      await onUploadMedia(file, question, ctrl.signal);
+      await onUploadMedia(file, question, ctrl.signal, audioBlob);
       setInputText('');
     } catch (err: any) {
       if (err?.name === 'AbortError') setStoppedNotice(true);
@@ -574,8 +980,138 @@ export const MobileApp: React.FC<Props> = ({
     }
   };
 
+  const stageFileForInput = (file: File) => {
+    const isVideo = file.type.startsWith('video/');
+    const fileName = file.name || (isVideo ? 'field_video.mp4' : 'field_photo.jpg');
+    setShowCaptureSheet(false);
+    setCameraMode(null);
+    setDrawerView('none');
+    setVoiceFeedback(null);
+    setPendingCameraCta(null);
+    // If Live voice is already active, stream the photo or video keyframes straight into Live immediately (<1s)!
+    if (liveConnected && !offline?.offline && onSendPhotoToLive && (file.type.startsWith('image/') || isVideo)) {
+      void onSendPhotoToLive(file, '', true);
+      return;
+    }
+    const localUrl = URL.createObjectURL(file);
+    setStagedMedia({
+      file,
+      previewUrl: localUrl,
+      isVideo,
+      name: fileName,
+      uploading: true,
+    });
+    // Persist uploaded asset immediately on backend so it survives tab/drawer switches & never gets lost
+    void api
+      .uploadMediaFast(file)
+      .then((up) => {
+        if (up?.media_url) {
+          setStagedMedia((prev) =>
+            prev && prev.previewUrl === localUrl
+              ? { ...prev, serverUrl: up.media_url, uploading: false }
+              : prev,
+          );
+        }
+      })
+      .catch(() => {
+        setStagedMedia((prev) =>
+          prev && prev.previewUrl === localUrl ? { ...prev, uploading: false } : prev,
+        );
+      });
+  };
+
+  const clearStagedMedia = () => {
+    if (stagedMedia?.previewUrl) URL.revokeObjectURL(stagedMedia.previewUrl);
+    setStagedMedia(null);
+    if (recordingTaggedVoice && taggedRecRef.current && taggedRecRef.current.state !== 'inactive') {
+      taggedRecRef.current.stop();
+    }
+    setRecordingTaggedVoice(false);
+  };
+
+  const handleToggleTaggedVoice = async () => {
+    if (!stagedMedia) {
+      onToggleMic();
+      return;
+    }
+    const snap = stagedMedia;
+    const persistedUrl = snap.serverUrl || snap.previewUrl;
+    const typedSnapshot = inputText.trim();
+    // Immediately open Gemini Live (when in Live mode) with the uploaded photo OR video frames attached as context!
+    if (voiceMode !== 'tts' && (snap.file.type.startsWith('image/') || snap.isVideo) && onSendPhotoToLive && !offline?.offline) {
+      setUploadedPreview({ url: persistedUrl, isVideo: snap.isVideo, name: snap.name });
+      setStagedMedia(null);
+      setInputText('');
+      setVoiceFeedback(null);
+      setPendingCameraCta(null);
+      await onSendPhotoToLive(snap.file, typedSnapshot, false);
+      return;
+    }
+    if (recordingTaggedVoice) {
+      setRecordingTaggedVoice(false);
+      if (taggedRecRef.current && taggedRecRef.current.state !== 'inactive') {
+        taggedRecRef.current.stop();
+      }
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setUploadedPreview({ url: persistedUrl, isVideo: snap.isVideo, name: snap.name });
+      setStagedMedia(null);
+      setInputText('');
+      await sendMedia(snap.file, typedSnapshot, null, persistedUrl);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true, channelCount: 1 },
+      });
+      taggedChunksRef.current = [];
+      const rec = new MediaRecorder(stream);
+      taggedRecRef.current = rec;
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) taggedChunksRef.current.push(ev.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(taggedChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+        setRecordingTaggedVoice(false);
+        setUploadedPreview({ url: persistedUrl, isVideo: snap.isVideo, name: snap.name });
+        setStagedMedia(null);
+        void sendMedia(snap.file, typedSnapshot, blob.size > 400 ? blob : null, persistedUrl);
+      };
+      rec.start();
+      setRecordingTaggedVoice(true);
+      setVoiceFeedback('Listening about your tagged file… tap the red Mic again to send.');
+    } catch {
+      setRecordingTaggedVoice(false);
+      setUploadedPreview({ url: persistedUrl, isVideo: snap.isVideo, name: snap.name });
+      setStagedMedia(null);
+      await sendMedia(snap.file, typedSnapshot, null, persistedUrl);
+    }
+  };
+
   const sendSample = async (sm: any, prompt?: string) => {
     if (sending) return;
+    // If Live voice is ALREADY active in this chat and the worker selects a photo sample (e.g. Extinguisher Lineup!),
+    // stream it directly into Live in <1s instead of taking 10s on REST!
+    const imgUrl = sm.imageUrl || sm.thumbUrl;
+    if (liveConnected && !sm.videoUrl && !sm.is_document && imgUrl && onSendPhotoToLive) {
+      setShowCaptureSheet(false);
+      setDrawerView('none');
+      try {
+        const resp = await fetch(imgUrl);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          const file = new File([blob], `${sm.id || 'sample'}.jpg`, { type: blob.type || 'image/jpeg' });
+          const caption = prompt ?? inputText.trim() ?? '';
+          setInputText('');
+          await onSendPhotoToLive(file, caption || `Showing ${sm.label || sm.id} — which one should I use and what should I do?`);
+          return;
+        }
+      } catch {
+        /* fall through to REST sample */
+      }
+    }
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setStoppedNotice(false);
@@ -599,13 +1135,31 @@ export const MobileApp: React.FC<Props> = ({
   };
 
   const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-    await sendMedia(file, inputText.trim());
+    // Tag the image/video cleanly under the Orb / above chat bar so the worker can speak or analyze without losing it!
+    stageFileForInput(file);
+    input.value = '';
   };
 
   const handleRequestLiveBlueprint = async (msg: ChatMessage) => {
+    const hc: HazardCard | undefined = msg.metadata?.hazard_card;
+    if (hc) {
+      onOpenHazardWindow?.(hc, 'blueprint');
+      setVisualError(null);
+      setRequestedVisualMode('blueprint');
+      setGeneratingVisual('none');
+      setLiveBlueprintResult({
+        title: `${hc.title} — Technical Blueprint`,
+        caption: `${hc.sop_id} · ${hc.kit_name} (${hc.kit_location})`,
+        image_url: hc.blueprint_url,
+        reused_from_cache: true,
+        sourceMsg: msg,
+      });
+      setTimeout(() => visualAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 80);
+      return;
+    }
     setVisualError(null);
     setRequestedVisualMode('blueprint');
     setGeneratingVisual('blueprint');
@@ -636,6 +1190,24 @@ export const MobileApp: React.FC<Props> = ({
   };
 
   const handleRequestLive3D = async (msg: ChatMessage) => {
+    const hc: HazardCard | undefined = msg.metadata?.hazard_card;
+    if (hc) {
+      onOpenHazardWindow?.(hc, '3d');
+      setVisualError(null);
+      setRequestedVisualMode('3d');
+      setGeneratingVisual('none');
+      setLive3DResult({
+        scene: {
+          title: hc.title,
+          subtitle: hc.subtitle,
+          sop_reference: hc.sop_id,
+          parts: [],
+        },
+        reused_from_cache: true,
+      });
+      setTimeout(() => visualAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 80);
+      return;
+    }
     setVisualError(null);
     setRequestedVisualMode('3d');
     setGeneratingVisual('3d');
@@ -648,6 +1220,7 @@ export const MobileApp: React.FC<Props> = ({
         machine_name: machineName,
         focus_action: focusAction,
         context_summary: msg.text.slice(0, 420),
+        blueprint_url: msg.metadata?.blueprint_url || msg.metadata?.photo_url || '',
       });
       setLive3DResult({ scene: res.scene, reused_from_cache: res.reused_from_cache });
       setTimeout(() => visualAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 120);
@@ -761,16 +1334,307 @@ export const MobileApp: React.FC<Props> = ({
         </button>
       </div>
 
-      {micActive && liveModeOpen && (
-        <LiveMode caption={liveCaption} speaking={liveSpeaking} onEnd={onToggleMic} onMinimise={() => setLiveModeOpen(false)} cameraRequest={liveCameraRequest} turn={liveTurn} firstName={user?.full_name.split(' ')[0] || 'You'} />
+      {/* Compact Live GPS Building, Assembly Point & Fire Extinguisher Map Pill */}
+      {drawerView === 'none' && geoContext && (
+        <div className="mx-3 mb-1.5 shrink-0 z-20">
+          <div className="rounded-2xl bg-white/90 backdrop-blur border border-[#e2e8f0] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10px] shadow-2xs">
+            <button
+              onClick={() => setGpsOpen((v) => !v)}
+              className="flex-1 min-w-0 text-left flex items-center gap-1.5 cursor-pointer"
+              title="Tap to inspect plant zone map & nearest fire extinguishers"
+            >
+              <MapPin className="w-3.5 h-3.5 text-[#0f766e] shrink-0" />
+              <span className="font-bold text-[#0f172a] truncate">
+                {geoContext.building || geoContext.name}
+              </span>
+              <span className="text-[#64748b] truncate hidden sm:inline">
+                · Assembly: {geoContext.nearest_assembly}
+              </span>
+            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {onTriggerProactiveAlert && (
+                <button
+                  onClick={() => void onTriggerProactiveAlert()}
+                  className="px-2 py-0.5 rounded-full bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] font-bold hover:bg-[#fee2e2] cursor-pointer"
+                  title="Act 8: Simulate IoT Methane (CH4) sensor spike"
+                >
+                  CH₄ Test
+                </button>
+              )}
+              {onToggleVoiceMode && (
+                <button
+                  onClick={onToggleVoiceMode}
+                  className={`px-2 py-0.5 rounded-full border font-bold cursor-pointer ${
+                    voiceMode === 'tts'
+                      ? 'bg-[#fef3c7] border-[#fcd34d] text-[#92400e]'
+                      : 'bg-[#eef4ff] border-[#bfdbfe] text-[#005298]'
+                  }`}
+                  title={
+                    voiceMode === 'tts'
+                      ? 'TTS Mode (Token-Saver): tap to switch to Gemini Live'
+                      : 'Gemini Live Mode: tap to switch to Token-Saver TTS Mode'
+                  }
+                >
+                  {voiceMode === 'tts' ? '🔊 TTS' : '⚡ Live'}
+                </button>
+              )}
+              <button
+                onClick={() => setGpsOpen((v) => !v)}
+                className="px-2 py-0.5 rounded-full bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] font-bold cursor-pointer"
+              >
+                {gpsOpen ? 'Hide Map ▴' : 'Map & Safety ▾'}
+              </button>
+            </div>
+          </div>
+
+          {gpsOpen && (
+            <div className="mt-1.5 rounded-2xl bg-white border border-[#cbd5e1] p-3 shadow-md space-y-2 text-[10.5px]">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-extrabold text-[#0f172a]">{geoContext.name} ({geoContext.site_id})</div>
+                  <div className="text-[#0f766e] font-semibold">Safe Assembly: {geoContext.nearest_assembly}</div>
+                </div>
+                <button
+                  onClick={() => onUseRealGPS()}
+                  className="px-2 py-1 rounded-full bg-[#e8f0fe] text-[#1a73e8] font-bold cursor-pointer shrink-0"
+                >
+                  GPS ↻
+                </button>
+              </div>
+              {Array.isArray(geoContext.floor_zones) && geoContext.floor_zones.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">Switch Plant Zone</div>
+                  <div className="flex flex-wrap gap-1">
+                    {geoContext.floor_zones.map((fz) => (
+                      <button
+                        key={fz.zone_id}
+                        onClick={() => onSelectSiteGeo?.(geoContext.site_id, fz.zone_id)}
+                        className={`px-2.5 py-1 rounded-xl text-[9.5px] font-bold border cursor-pointer ${
+                          geoContext.zone_id === fz.zone_id
+                            ? 'bg-[#005298] text-white border-[#005298]'
+                            : 'bg-[#f8fafc] text-[#334155] border-[#e2e8f0]'
+                        }`}
+                      >
+                        {fz.label || fz.building || fz.zone_id}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {Array.isArray(geoContext.extinguisher_stations) && geoContext.extinguisher_stations.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">
+                    Nearest Fire Extinguishers ({geoContext.extinguisher_stations.length})
+                  </div>
+                  <div className="grid grid-cols-1 gap-1 max-h-36 overflow-y-auto">
+                    {geoContext.extinguisher_stations.map((ex) => (
+                      <div key={ex.id} className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] px-2.5 py-1.5">
+                        <div className="font-bold text-[#0f172a] flex items-center justify-between gap-2">
+                          <span>{ex.id} · {ex.type}</span>
+                          <span className="text-[9px] text-[#005298] font-semibold">{ex.location}</span>
+                        </div>
+                        <div className="text-[9.5px] text-[#15803d]">Use for: {ex.safe_for}</div>
+                        {ex.prohibited_for && (
+                          <div className="text-[9.5px] text-[#b91c1c] font-semibold">Avoid on: {ex.prohibited_for}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
-      {micActive && !liveModeOpen && (
-        <button onClick={() => setLiveModeOpen(true)} className="vi-live-pill mx-4 mb-1 px-3 py-1.5 rounded-full bg-[#e8f0fe] border border-[#bfdbfe] text-[#1a56db] text-[11px] font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
-          <span className="w-2 h-2 rounded-full bg-[#d93025] animate-pulse" /> Live is on · tap to open Live mode
-        </button>
+
+      {liveConnected && liveModeOpen && (
+        <LiveMode
+          caption={liveCaption}
+          speaking={liveSpeaking}
+          onEnd={onStopLive || onToggleMic}
+          onMinimise={() => setLiveModeOpen(false)}
+          cameraRequest={liveCameraRequest}
+          turn={liveTurn}
+          firstName={user?.full_name.split(' ')[0] || 'You'}
+        />
+      )}
+      {liveConnected && !liveModeOpen && (
+        <div
+          className={`vi-live-pill mx-3 mb-1.5 px-3 py-1.5 rounded-2xl border text-[10.5px] font-bold flex items-center justify-between gap-2 shrink-0 ${
+            micMuted
+              ? 'bg-[#fef3c7] border-[#fde68a] text-[#92400e]'
+              : 'bg-[#e8f0fe] border-[#bfdbfe] text-[#1a56db]'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 min-w-0 truncate">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                micMuted ? 'bg-[#d97706]' : liveSpeaking ? 'bg-[#16a34a] animate-ping' : 'bg-[#dc2626] animate-pulse'
+              }`}
+            />
+            <span className="truncate">
+              {micMuted
+                ? 'Voice paused · same chat'
+                : liveSpeaking
+                  ? 'Vi is speaking · same chat'
+                  : 'Live voice · listening'}
+            </span>
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={onToggleMic}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-[#cbd5e1] text-[#0f172a] text-[9.5px] font-extrabold cursor-pointer"
+              title={micMuted ? 'Resume listening in this chat' : 'Pause listening (stays in this chat)'}
+            >
+              {micMuted ? <Play className="w-2.5 h-2.5 fill-current" /> : <Pause className="w-2.5 h-2.5" />}
+              {micMuted ? 'Resume' : 'Pause'}
+            </button>
+            <button
+              onClick={startLiveCamera}
+              className="px-2 py-0.5 rounded-full bg-white border border-[#cbd5e1] text-[#005298] text-[9.5px] font-extrabold cursor-pointer"
+              title="Open live camera view"
+            >
+              Cam
+            </button>
+            {onStopLive && (
+              <button
+                onClick={onStopLive}
+                className="w-5 h-5 rounded-full bg-white/80 text-[#64748b] hover:text-[#dc2626] flex items-center justify-center cursor-pointer"
+                title="End live voice session"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
       )}
       <OfflineStrip o={offline} onOpenPack={() => { setDrawerView('offline'); setDrawerOpen(false); }} />
       <UrgentAlert user={user} tickets={tickets} onOpen={() => { setDrawerView('tickets'); setDrawerOpen(false); }} />
+
+      {/* Pinned Single Top Supervisor Hazard Alert + Single Collapsible Checklist (ZERO duplicates in chat bubbles!) */}
+      {drawerView === 'none' && inJourney && managerAlertBanner && (
+        <div className="vi-top-manager-alert mx-3 mb-1.5 rounded-2xl bg-[#fffbeb] border border-[#fde68a] px-3 py-2 text-[10.5px] text-[#92400e] flex items-start justify-between gap-2 shrink-0 shadow-2xs">
+          <div className="min-w-0">
+            <div className="font-extrabold flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
+              Supervisor Alert Sent (P1) — Shift Manager Notified
+            </div>
+            <div className="text-[10px] text-[#78350f] truncate">
+              {managerAlertBanner.title}
+            </div>
+          </div>
+          <button onClick={() => setManagerAlertBanner(null)} className="text-[#b45309] cursor-pointer shrink-0" title="Dismiss alert">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {drawerView === 'none' && inJourney && liveChecklist && liveChecklist.steps.length > 0 && (
+        <div className="vi-live-checklist mx-3 mb-2 rounded-2xl bg-white border-2 border-[#bfdbfe] px-3 py-2 shadow-sm shrink-0 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              onClick={() => setChecklistCollapsed((c) => !c)}
+              className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer"
+            >
+              <span
+                className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider shrink-0 ${
+                  liveChecklist.is_hazard === false
+                    ? 'bg-[#e8f0fe] text-[#1a73e8]'
+                    : 'bg-[#fef2f2] text-[#b91c1c]'
+                }`}
+              >
+                {liveChecklist.is_hazard === false ? 'Procedure' : 'Hazard SOP'}
+              </span>
+              <span className="text-[11px] font-extrabold text-[#0f172a] truncate">{liveChecklist.title}</span>
+            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-[#e8f0fe] text-[#1a73e8] text-[9.5px] font-extrabold">
+                {liveChecklist.checked_indices.length}/{liveChecklist.steps.length} done
+              </span>
+              <button
+                onClick={() => setChecklistCollapsed((c) => !c)}
+                className="w-6 h-6 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-[#475569] flex items-center justify-center cursor-pointer"
+                title={checklistCollapsed ? 'Expand checklist' : 'Minimize checklist'}
+              >
+                {checklistCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+
+          {!checklistCollapsed && (() => {
+            const nextIdx = liveChecklist.steps.findIndex((_, si) => !liveChecklist.checked_indices.includes(si));
+            const allDone = liveChecklist.checked_indices.length === liveChecklist.steps.length;
+            return (
+              <>
+                <div className="max-h-40 overflow-y-auto space-y-1 pr-0.5">
+                  {liveChecklist.steps.map((st, si) => {
+                    const isChecked = liveChecklist.checked_indices.includes(si);
+                    const isCurrent = si === nextIdx;
+                    return (
+                      <label
+                        key={si}
+                        className={`flex items-start gap-2 px-2 py-1.5 rounded-xl border text-[10.5px] cursor-pointer transition ${
+                          isChecked
+                            ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#065f46]'
+                            : isCurrent
+                              ? 'bg-[#eff6ff] border-[#60a5fa] text-[#0f172a] ring-1 ring-[#93c5fd]/50'
+                              : 'bg-[#f8fafc] border-[#e2e8f0] text-[#475569]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            const nextSet = new Set(liveChecklist.checked_indices);
+                            if (isChecked) nextSet.delete(si);
+                            else nextSet.add(si);
+                            const sorted = Array.from(nextSet).sort((a, b) => a - b);
+                            setLiveChecklist({ ...liveChecklist, checked_indices: sorted });
+                            if (liveConnected) {
+                              liveSay?.(`[system update] Worker manually ${!isChecked ? 'checked' : 'unchecked'} checklist box ${si + 1}: "${st}"`);
+                            }
+                          }}
+                          className="mt-0.5 accent-[#16a34a]"
+                        />
+                        <span className={isChecked ? 'line-through opacity-75' : isCurrent ? 'font-bold' : 'font-medium'}>
+                          <strong>{si + 1}.</strong> {st}
+                          {isCurrent && !isChecked && (
+                            <span className="ml-1.5 text-[9px] uppercase font-extrabold text-[#1a73e8]">· Next</span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="pt-1 flex items-center justify-between gap-2 border-t border-[#f1f5f9]">
+                  <button
+                    onClick={() => setShowCaptureSheet(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f8fafc] border border-[#cbd5e1] text-[#334155] text-[9.5px] font-bold hover:border-[#1a73e8] cursor-pointer"
+                  >
+                    <Camera className="w-3 h-3" /> Show Camera / Photo
+                  </button>
+                  <button
+                    disabled={submittingChecklistTicket}
+                    onClick={() => void handleSubmitChecklistTicket()}
+                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[9.5px] font-extrabold cursor-pointer transition disabled:opacity-50 ${
+                      allDone
+                        ? 'bg-[#16a34a] hover:bg-[#15803d] text-white shadow-xs'
+                        : 'bg-[#005298] hover:bg-[#00427a] text-white'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-3 h-3" />
+                    {submittingChecklistTicket
+                      ? 'Logging…'
+                      : liveChecklist.is_hazard === false
+                        ? 'Log Ops Ticket'
+                        : 'Log Incident Report'}
+                  </button>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
 
       {/* Main Content Area */}
       <div className={`flex-1 overflow-y-auto px-4 flex flex-col relative z-10 ${drawerView === 'none' ? 'pb-24' : 'pb-4'}`}>
@@ -840,23 +1704,31 @@ export const MobileApp: React.FC<Props> = ({
               const tone = st === 'pending_approval' ? 'bg-[#fef3c7] text-[#92400e]' : approved ? 'bg-[#e6f4ea] text-[#188038]' : st === 'rejected' ? 'bg-[#fce8e6] text-[#d93025]' : 'bg-[#e2e8f0] text-[#334155]';
               const busy = ticketBusy === t.ticket_id;
               return (
-                <div key={t.ticket_id} data-ticket={t.ticket_id} data-status={st} className="vi-ticket bg-white/95 backdrop-blur border border-[#e2e8f0] rounded-2xl p-3.5 shadow-xs space-y-1.5">
+                <div
+                  key={t.ticket_id}
+                  data-ticket={t.ticket_id}
+                  data-status={st}
+                  onClick={() => setSelectedTicketId(t.ticket_id)}
+                  className="vi-ticket bg-white/95 backdrop-blur border border-[#e2e8f0] hover:border-[#1a73e8] rounded-2xl p-3.5 shadow-xs space-y-1.5 cursor-pointer transition"
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#4285f4]">{t.ticket_id} · {t.severity}</span>
+                    <span className="text-[11px] font-bold text-[#4285f4]">{t.ticket_id} · {t.priority || t.severity}</span>
                     <span className={`vi-ticket-status text-[10px] font-bold px-2 py-0.5 rounded-full ${tone}`}>{t.status}</span>
                   </div>
                   <div className="text-xs font-bold text-[#0f172a]">{t.title}</div>
                   <div className="text-[11px] text-[#475569] leading-snug">{t.summary}</div>
-                  <div className="text-[10.5px] text-[#64748b]">
-                    From {t.reporter_name} · Approver: {t.approver || 'Supervisor'}
-                    {t.decided_by ? ` · Decided by ${t.decided_by}` : ''}
-                    {approved && t.done_label ? ` · ${t.done_label}` : ''}
+                  <div className="text-[10.5px] text-[#64748b] flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      Queue: {t.queue_name || t.approver || 'Supervisor'} · {t.reporter_name}
+                      {t.decided_by ? ` · by ${t.decided_by}` : ''}
+                    </span>
+                    <span className="text-[10px] font-bold text-[#1a73e8] shrink-0">View Ticket →</span>
                   </div>
                   <div className="vi-stepper flex items-center gap-1 text-[9.5px] font-semibold text-[#64748b]">
                     {[
                       ['Sent', true],
                       [st === 'rejected' ? 'Rejected' : 'Approved', st !== 'pending_approval'],
-                      [t.done_label || 'Next step', st === 'next_step' || st === 'closed'],
+                      [t.done_label || 'Dispatched', st === 'next_step' || st === 'closed'],
                       ['Done', st === 'closed'],
                     ].map(([label, on], i) => (
                       <React.Fragment key={i}>
@@ -867,13 +1739,13 @@ export const MobileApp: React.FC<Props> = ({
                   </div>
                   {t.closure?.fix && <div className="text-[11px] text-[#188038] font-semibold">Fixed: {t.closure.fix}</div>}
                   {isApprover && st === 'pending_approval' && (
-                    <div className="flex gap-2 pt-1">
-                      <button disabled={busy} onClick={() => runTicketAction(t.ticket_id, async () => { await api.decideTicket(t.ticket_id, 'approve', approvingAs); return `${t.ticket_id} approved.`; })} className="vi-approve flex-1 py-2 rounded-xl bg-[#188038] text-white text-xs font-bold disabled:opacity-50 cursor-pointer">Approve</button>
+                    <div className="flex gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
+                      <button disabled={busy} onClick={() => runTicketAction(t.ticket_id, async () => { await api.decideTicket(t.ticket_id, 'approve', approvingAs); return `${t.ticket_id} approved.`; })} className="vi-approve flex-1 py-2 rounded-xl bg-[#188038] text-white text-xs font-bold disabled:opacity-50 cursor-pointer">Approve &amp; Dispatch</button>
                       <button disabled={busy} onClick={() => runTicketAction(t.ticket_id, async () => { await api.decideTicket(t.ticket_id, 'reject', approvingAs); return `${t.ticket_id} rejected.`; })} className="vi-reject flex-1 py-2 rounded-xl bg-white border border-[#d93025] text-[#d93025] text-xs font-bold disabled:opacity-50 cursor-pointer">Reject</button>
                     </div>
                   )}
                   {approved && (isApprover || t.user_id === user.user_id || !t.user_id) && (
-                    <div className="flex gap-2 pt-1">
+                    <div className="flex gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
                       <input
                         value={closeFix[t.ticket_id] || ''}
                         onChange={(e) => setCloseFix((p) => ({ ...p, [t.ticket_id]: e.target.value }))}
@@ -890,7 +1762,7 @@ export const MobileApp: React.FC<Props> = ({
                       </button>
                     </div>
                   )}
-                  <div className="flex gap-3 pt-0.5">
+                  <div className="flex gap-3 pt-0.5" onClick={(e) => e.stopPropagation()}>
                     {(approved || st === 'closed') && (
                       <button disabled={busy} onClick={() => openReport('wcr', t.ticket_id)} className="vi-wcr inline-flex items-center gap-1 text-[11px] font-semibold text-[#4285f4] cursor-pointer">
                         <FileText className="w-3 h-3" /> Completion report
@@ -1107,17 +1979,17 @@ export const MobileApp: React.FC<Props> = ({
             )}
           </div>
         ) : !inJourney ? (
-          /* ===== EMPTY PURE VOICE-FIRST LANDING PAGE (GREETING TOP + CAMERA HERO BOTTOM; ORB FLOATS DEAD-CENTER) ===== */
-          <div className="flex-1 flex flex-col items-center justify-between pt-4 pb-2 text-center">
-            <div className="space-y-1.5">
-              <h1 className="text-2xl font-bold tracking-tight text-[#0f172a] mt-3">
+          /* ===== EMPTY PURE VOICE-FIRST LANDING PAGE (GREETING + CENTER ORB + UPLOADED PHOTO THUMBNAIL UNDER ORB) ===== */
+          <div className="flex-1 flex flex-col items-center justify-center gap-4 py-2 text-center">
+            <div className="space-y-1">
+              <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
                 Hi {user.full_name.split(' ')[0]}
               </h1>
               <p className="text-xs text-[#64748b]">Speak naturally or show me what you're looking at</p>
             </div>
 
             {/* Center Siri / Gemini Voice Orb with Expanding Voice Waves (Mic NEVER rotates!) */}
-            <div className="relative flex flex-col items-center my-2">
+            <div className="relative flex flex-col items-center">
               <div className="relative flex items-center justify-center w-36 h-36">
                 {micActive && (
                   <>
@@ -1127,13 +1999,21 @@ export const MobileApp: React.FC<Props> = ({
                   </>
                 )}
                 <button
-                  onClick={onToggleMic}
+                  onClick={stagedMedia ? handleToggleTaggedVoice : onToggleMic}
                   className={`liquid-orb w-32 h-32 flex items-center justify-center text-white cursor-pointer z-10 ${
-                    micActive ? 'listening' : 'hover:scale-105'
+                    micActive || recordingTaggedVoice ? 'listening' : 'hover:scale-105'
                   }`}
-                  title={micActive ? 'End live voice' : 'Tap to speak'}
+                  title={
+                    stagedMedia
+                      ? recordingTaggedVoice
+                        ? 'Tap to send photo + voice'
+                        : 'Tap orb to describe tagged photo by voice'
+                      : micActive
+                        ? 'End live voice'
+                        : 'Tap to speak'
+                  }
                 >
-                  {micActive ? (
+                  {micActive || recordingTaggedVoice ? (
                     <div className="flex items-center gap-1.5 h-10">
                       <span className="voice-eq-bar h-5" style={{ animationDelay: '0s' }} />
                       <span className="voice-eq-bar h-9" style={{ animationDelay: '0.15s' }} />
@@ -1147,15 +2027,45 @@ export const MobileApp: React.FC<Props> = ({
                 </button>
               </div>
               <div className="mt-4 text-xs font-bold text-[#0f172a]">
-                {micActive ? 'Live. Speak naturally · tap to end' : 'Tap Orb to Speak'}
+                {recordingTaggedVoice
+                  ? 'Listening about your photo · tap to send'
+                  : stagedMedia
+                    ? 'Photo Uploaded · Tap Orb Above to Talk About It'
+                    : micActive
+                      ? 'Live. Speak naturally · tap to end'
+                      : 'Tap Orb to Speak'}
               </div>
-              {micActive && liveCaption ? (
+              {micActive && liveCaption && (
                 <div className="mt-2 px-3.5 py-2 rounded-2xl bg-white/95 border border-[#bfdbfe] text-xs font-semibold text-[#003d73] shadow-xs max-w-[290px]">
                   “{liveCaption}”
                 </div>
-              ) : (
-                <div className="vi-home-hint text-[11px] text-[#64748b] mt-0.5 text-center max-w-[280px]">Speak in any Indian language, or tap 📷 below to show Vi a machine, a sound or a hazard</div>
               )}
+              {stagedMedia ? (
+                <div className="vi-orb-uploaded-photo mt-3 w-full max-w-[300px] rounded-2xl bg-white/95 border-2 border-[#bfdbfe] p-2.5 shadow-sm text-left flex items-center gap-2.5">
+                  {stagedMedia.isVideo ? (
+                    <video src={stagedMedia.serverUrl || stagedMedia.previewUrl} muted playsInline className="w-16 h-16 rounded-xl object-cover bg-black shrink-0" />
+                  ) : (
+                    <img src={stagedMedia.serverUrl || stagedMedia.previewUrl} alt={stagedMedia.name} className="w-16 h-16 rounded-xl object-cover border border-[#e2e8f0] shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-[11px] font-extrabold text-[#0f172a] truncate">{stagedMedia.name}</div>
+                    <div className="text-[10px] text-[#1a73e8] font-semibold leading-tight">
+                      {stagedMedia.uploading ? 'Uploading preview…' : '✓ Attached · Tap the Orb to speak, or type below'}
+                    </div>
+                  </div>
+                  <button
+                    onClick={clearStagedMedia}
+                    className="w-6 h-6 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-[#64748b] hover:text-[#dc2626] flex items-center justify-center shrink-0 cursor-pointer self-start"
+                    title="Remove photo"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : !micActive ? (
+                <div className="vi-home-hint text-[11px] text-[#64748b] mt-0.5 text-center max-w-[280px]">
+                  Speak in any Indian language, or tap 📷 below to show Vi a machine, a sound or a hazard
+                </div>
+              ) : null}
             </div>
 
           </div>
@@ -1176,15 +2086,169 @@ export const MobileApp: React.FC<Props> = ({
               </div>
             )}
 
-            {visibleMessages.map((m, idx) => (
-              <div
-                key={idx}
-                className={`flow-card rounded-3xl p-3.5 text-xs leading-relaxed ${
-                  m.sender === 'user'
-                    ? 'vi-user-bubble bg-[#e8f0fe] text-[#0f172a] border border-[#d2e3fc] ml-8 shadow-2xs'
-                    : 'bg-white/95 backdrop-blur border border-[#e2e8f0] text-[#0f172a] shadow-sm'
-                }`}
-              >
+            {(() => {
+              const renderVoiceVisual = () => {
+                if (!activeVoiceVisual) return null;
+                const vc = activeVoiceVisual.card;
+                const hasYt = !!vc.youtube_id;
+                const vMode = activeVoiceVisual.videoMode;
+                const modeLabel =
+                  activeVoiceVisual.view === 'video'
+                    ? 'Step-by-Step Training Video'
+                    : activeVoiceVisual.view === 'kit'
+                      ? 'Equipment / Extinguisher Photo'
+                      : activeVoiceVisual.view === '3d_and_blueprint'
+                        ? '3D Animation + Technical Blueprint'
+                        : activeVoiceVisual.view === '3d'
+                          ? 'Interactive 3D Animation'
+                          : 'Equipment & Blueprint';
+                return (
+                  <div ref={voiceVisualAnchorRef} className="vi-voice-visual-stage flow-card rounded-3xl bg-white border-2 border-[#4285f4] shadow-md overflow-hidden">
+                    <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#eef4ff] to-[#f8fafc] border-b border-[#dbeafe] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#1a73e8] flex items-center gap-1">
+                          <Sparkles className="w-3 h-3" /> {modeLabel} · {vc.sop_id}
+                        </div>
+                        <div className="text-xs font-extrabold text-[#0f172a] truncate">{vc.title}</div>
+                      </div>
+                      <button
+                        onClick={() => setActiveVoiceVisual(null)}
+                        className="w-7 h-7 rounded-full bg-white border border-[#e2e8f0] text-[#64748b] hover:text-[#0f172a] flex items-center justify-center shrink-0 cursor-pointer"
+                        title="Close visual"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="p-2.5 space-y-2">
+                      {activeVoiceVisual.loadingLive3D ? (
+                        <div className="p-6 rounded-2xl bg-[#0f172a] text-white text-center space-y-2 border border-[#1e293b]">
+                          <div className="inline-block w-6 h-6 border-2 border-[#38bdf8] border-t-transparent rounded-full animate-spin" />
+                          <div className="text-[11px] font-bold text-[#e2e8f0]">{activeVoiceVisual.loadingLive3D}</div>
+                        </div>
+                      ) : activeVoiceVisual.view === '3d' && activeVoiceVisual.dynamicScene ? (
+                        <div className="space-y-2">
+                          <MachineStudio3D
+                            key={`voice-live-3d-${activeVoiceVisual.dynamicScene.title}`}
+                            dynamicScene={activeVoiceVisual.dynamicScene}
+                            compact
+                          />
+                          {activeVoiceVisual.dynamicScene.blueprint_url && (
+                            <a
+                              href={activeVoiceVisual.dynamicScene.blueprint_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block rounded-xl overflow-hidden border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[10px] font-bold text-[#1a73e8] hover:bg-[#f8fafc]"
+                            >
+                              📐 Source Blueprint Diagram · Open Full Size ↗
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        (activeVoiceVisual.view === '3d' || activeVoiceVisual.view === '3d_and_blueprint') && (
+                          <MachineStudio3D
+                            key={`voice-3d-${vc.scene_3d_key}`}
+                            presetKeyOverride={vc.scene_3d_key}
+                            dynamicScene={{ title: vc.title, subtitle: vc.subtitle, sop_reference: vc.sop_id, parts: [] }}
+                            compact
+                          />
+                        )
+                      )}
+
+                      {activeVoiceVisual.view === 'kit' && vc.kit_photo_url && (
+                        <div className="rounded-2xl overflow-hidden border border-[#e2e8f0] bg-white">
+                          <div className="px-2.5 py-1 bg-[#f8fafc] border-b border-[#e2e8f0] text-[9.5px] font-extrabold text-[#005298]">
+                            Equipment &amp; Kit Photo · {vc.kit_name}
+                          </div>
+                          <a href={vc.kit_photo_url} target="_blank" rel="noreferrer">
+                            <img src={vc.kit_photo_url} alt={vc.kit_name} className="w-full h-auto object-cover block" />
+                          </a>
+                        </div>
+                      )}
+
+                      {(activeVoiceVisual.view === 'blueprint' || activeVoiceVisual.view === '3d_and_blueprint') && (
+                        <div className="space-y-2">
+                          {vc.kit_photo_url && (
+                            <div className="rounded-2xl overflow-hidden border border-[#e2e8f0] bg-white">
+                              <div className="px-2.5 py-1 bg-[#f8fafc] border-b border-[#e2e8f0] text-[9.5px] font-extrabold text-[#005298]">
+                                Equipment &amp; Kit Photo · {vc.kit_name}
+                              </div>
+                              <a href={vc.kit_photo_url} target="_blank" rel="noreferrer">
+                                <img src={vc.kit_photo_url} alt={vc.kit_name} className="w-full h-auto object-cover block" />
+                              </a>
+                            </div>
+                          )}
+                          <div className="rounded-2xl overflow-hidden border border-[#e2e8f0] bg-white">
+                            <div className="px-2.5 py-1 bg-[#f8fafc] border-b border-[#e2e8f0] text-[9.5px] font-extrabold text-[#0f172a]">
+                              Step-by-Step Technical Blueprint ({vc.sop_id})
+                            </div>
+                            <a href={vc.blueprint_url} target="_blank" rel="noreferrer">
+                              <img src={vc.blueprint_url} alt={vc.title} className="w-full h-auto object-contain block" />
+                            </a>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeVoiceVisual.view === 'video' && (
+                        <div className="space-y-1.5">
+                          <div className="rounded-xl bg-[#eef4ff] border border-[#bfdbfe] px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+                            <div className="min-w-0">
+                              <div className="text-[8.5px] font-extrabold uppercase tracking-wider text-[#005298]">
+                                Vedanta Training Library · {vc.training_module_code || vc.sop_id}
+                              </div>
+                              <div className="text-[10px] font-bold text-[#0f172a] truncate">{vc.training_title || vc.title}</div>
+                            </div>
+                            {hasYt && (
+                              <button
+                                onClick={() =>
+                                  setActiveVoiceVisual((p) => (p ? { ...p, videoMode: p.videoMode === 'lms' ? 'veo' : 'lms' } : p))
+                                }
+                                className="px-2 py-0.5 rounded-full bg-white border border-[#bfdbfe] text-[9px] font-bold text-[#005298] shrink-0 cursor-pointer"
+                              >
+                                {vMode === 'lms' ? 'Offline Clip' : 'Training Video'}
+                              </button>
+                            )}
+                          </div>
+                          <div className="rounded-2xl overflow-hidden border border-[#e2e8f0] bg-black">
+                            {vMode === 'lms' && hasYt ? (
+                              <iframe
+                                src={`https://www.youtube-nocookie.com/embed/${vc.youtube_id}?rel=0&modestbranding=1&autoplay=1`}
+                                title={vc.training_title || vc.title}
+                                className="w-full h-48 border-0"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            ) : (
+                              <video
+                                src={vc.video_url}
+                                poster={vc.poster_url}
+                                controls
+                                autoPlay
+                                playsInline
+                                className="w-full max-h-56 bg-black"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              };
+              const targetIdx = activeVoiceVisual
+                ? Math.min(Math.max(activeVoiceVisual.atIndex ?? visibleMessages.length, 0), visibleMessages.length)
+                : -1;
+              return (
+                <>
+                  {targetIdx === 0 && renderVoiceVisual()}
+                  {visibleMessages.map((m, idx) => (
+                    <React.Fragment key={idx}>
+                      <div
+                        className={`flow-card rounded-3xl p-3.5 text-xs leading-relaxed ${
+                          m.sender === 'user'
+                            ? 'vi-user-bubble bg-[#e8f0fe] text-[#0f172a] border border-[#d2e3fc] ml-8 shadow-2xs'
+                            : 'bg-white/95 backdrop-blur border border-[#e2e8f0] text-[#0f172a] shadow-sm'
+                        }`}
+                      >
                 <div className="flex items-center justify-between mb-1.5 text-[10px] font-bold opacity-70">
                   <span className="flex items-center gap-1.5">
                     {m.sender === 'user' ? user.full_name.split(' ')[0] : 'Vi'}{m.language && m.language !== 'Live voice' ? ` • ${m.language}` : ''}{m.metadata?.live ? ' · Live' : ''}
@@ -1363,19 +2427,25 @@ export const MobileApp: React.FC<Props> = ({
                   )}
                   {m.sender === 'user' && m.metadata?.photo_url && (
                     <div className="mt-2.5 rounded-2xl overflow-hidden border border-[#d2e3fc] bg-white">
-                      <img
-                        src={m.metadata.photo_url}
-                        alt={m.metadata.photo_label || 'Field photo'}
-                        className="w-full h-36 object-cover"
-                      />
+                      {/\.(mp4|webm|mov)(\?|$)/i.test(m.metadata.photo_url) ? (
+                        <video src={m.metadata.photo_url} controls playsInline className="w-full max-h-48 bg-black" />
+                      ) : (
+                        <img
+                          src={m.metadata.photo_url}
+                          alt={m.metadata.photo_label || 'Field photo'}
+                          className="w-full h-36 object-cover"
+                        />
+                      )}
                       <div className="px-2.5 py-1 text-[10px] text-[#475569] flex items-center justify-between">
-                        <span>📷 {m.metadata.photo_label || 'Field Capture'}</span>
+                        <span>{/\.(mp4|webm|mov)(\?|$)/i.test(m.metadata.photo_url) ? '🎥' : '📷'} {m.metadata.photo_label || 'Field Capture'}</span>
                       </div>
                     </div>
                   )}
 
-                {/* Grounded Steps (Tap OR Check Off by Voice -> Auto Next Course of Action when All Done!) */}
-                {m.metadata?.sop?.steps && (
+                {/* Grounded Steps fallback ONLY when no Live Top Checklist exists AND ONLY on the latest SOP message */}
+                {!liveChecklist &&
+                  m.metadata?.sop?.steps &&
+                  idx === visibleMessages.reduce((acc, msg, i) => (msg.metadata?.sop?.steps?.length ? i : acc), -1) && (
                   <div className="mt-3 pt-2.5 border-t border-[#f1f5f9] space-y-1.5">
                     <div className="flex items-center justify-between">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-[#4285f4]">
@@ -1399,7 +2469,13 @@ export const MobileApp: React.FC<Props> = ({
                           <input
                             type="checkbox"
                             checked={!!checkedSteps[key]}
-                            onChange={() => setCheckedSteps((p) => ({ ...p, [key]: !p[key] }))}
+                            onChange={() => {
+                              const nextChecked = !checkedSteps[key];
+                              setCheckedSteps((p) => ({ ...p, [key]: nextChecked }));
+                              if (liveConnected) {
+                                liveSay?.(`[system update] Worker ${nextChecked ? 'checked' : 'unchecked'} step ${si + 1}: ${st}`);
+                              }
+                            }}
                             className="mt-0.5 accent-[#34a853]"
                           />
                           <span className={checkedSteps[key] ? 'line-through text-[#94a3b8]' : ''}>{st}</span>
@@ -1444,8 +2520,49 @@ export const MobileApp: React.FC<Props> = ({
                   </div>
                 )}
 
+                {/* Immediate Critical Emergency Auto-Dispatch Card (Molten Metal, Uncontrolled Fire, High-Risk Hazards) */}
+                {m.sender === 'assistant' && m.metadata?.dispatched_ticket && (
+                  <div className="vi-dispatched-ticket mt-3 p-3 rounded-2xl bg-[#fef2f2] border-2 border-[#ef4444] space-y-2 flow-card shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#b91c1c] flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> 🚨 CRITICAL — DISPATCHED IMMEDIATELY
+                      </span>
+                      <span className="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-[#dc2626] text-white">
+                        {m.metadata.dispatched_ticket.priority || 'P1'}
+                      </span>
+                    </div>
+                    <div className="text-xs font-extrabold text-[#0f172a]">{m.metadata.dispatched_ticket.title}</div>
+                    <div className="text-[10.5px] font-semibold text-[#7f1d1d]">
+                      Team Dispatched: {m.metadata.dispatched_ticket.queue_name || 'Emergency Response Crew'}
+                    </div>
+                    {m.metadata.dispatched_ticket.done_label && (
+                      <div className="text-[10px] text-[#065f46] bg-[#dcfce7] border border-[#86efac] rounded-xl px-2.5 py-1 font-bold">
+                        ✓ {m.metadata.dispatched_ticket.done_label}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {m.metadata.dispatched_ticket.report_html_url && (
+                        <a
+                          href={m.metadata.dispatched_ticket.report_html_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-1.5 rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[10.5px] font-extrabold"
+                        >
+                          Open Incident Report ↗
+                        </a>
+                      )}
+                      <button
+                        onClick={() => setDrawerView('tickets')}
+                        className="px-3 py-1.5 rounded-full bg-white border border-[#fca5a5] text-[#b91c1c] text-[10.5px] font-bold cursor-pointer"
+                      >
+                        View Dispatch Status
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Human-in-the-Loop Repair / Incident Approval Card (Agent Auto-Populates Everything — Worker Only Approves!) */}
-                {m.sender === 'assistant' && m.metadata?.proposed_ticket && !confirmedTickets[idx] && !visibleMessages.slice(idx + 1).some((x) => x.intent === 'request_logged') && (
+                {m.sender === 'assistant' && !m.metadata?.dispatched_ticket && m.metadata?.proposed_ticket && !confirmedTickets[idx] && !visibleMessages.slice(idx + 1).some((x) => x.intent === 'request_logged') && (
                   <div className="mt-3 p-3 rounded-2xl bg-[#fffbeb] border border-[#fde68a] space-y-2 flow-card">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#b45309]">
@@ -1578,6 +2695,60 @@ export const MobileApp: React.FC<Props> = ({
                   </div>
                 )}
 
+                {/* Persisted inline visual card from Live or REST chat history (Extinguisher Photo, 3D Animation, Blueprint, Video) */}
+                {m.sender === 'assistant' && m.metadata?.hazard_card && !(activeVoiceVisual && targetIdx === idx + 1) && (() => {
+                  const hc = m.metadata.hazard_card as HazardCard;
+                  const hView = (hc.initial_view || '3d') as string;
+                  return (
+                    <div className="mt-2.5 rounded-2xl border border-[#bfdbfe] bg-[#f8fafc] overflow-hidden space-y-2 p-2">
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#005298]">
+                          {hView === 'kit'
+                            ? `Equipment Photo · ${hc.kit_name}`
+                            : hView === 'video'
+                              ? `Training Video · ${hc.sop_id}`
+                              : hView === 'blueprint'
+                                ? `Blueprint · ${hc.sop_id}`
+                                : `Interactive 3D · ${hc.sop_id}`}
+                        </span>
+                      </div>
+                      {(hView === 'kit' || hView === 'blueprint' || hView === '3d_and_blueprint') && hc.kit_photo_url && (
+                        <a href={hc.kit_photo_url} target="_blank" rel="noreferrer" className="block rounded-xl overflow-hidden border border-[#e2e8f0] bg-white">
+                          <img src={hc.kit_photo_url} alt={hc.kit_name} className="w-full h-auto object-cover block" />
+                        </a>
+                      )}
+                      {(hView === '3d' || hView === '3d_and_blueprint') && (
+                        <MachineStudio3D
+                          key={`hist-3d-${idx}-${hc.scene_3d_key}`}
+                          presetKeyOverride={hc.scene_3d_key}
+                          dynamicScene={{ title: hc.title, subtitle: hc.subtitle, sop_reference: hc.sop_id, parts: [] }}
+                          compact
+                        />
+                      )}
+                      {(hView === 'blueprint' || hView === '3d_and_blueprint') && hc.blueprint_url && (
+                        <a href={hc.blueprint_url} target="_blank" rel="noreferrer" className="block rounded-xl overflow-hidden border border-[#e2e8f0] bg-white">
+                          <img src={hc.blueprint_url} alt={hc.title} className="w-full h-auto object-contain block" />
+                        </a>
+                      )}
+                      {hView === 'video' && (
+                        <div className="rounded-xl overflow-hidden border border-[#e2e8f0] bg-black">
+                          {hc.youtube_id ? (
+                            <iframe
+                              src={`https://www.youtube-nocookie.com/embed/${hc.youtube_id}?rel=0&modestbranding=1`}
+                              title={hc.training_title || hc.title}
+                              className="w-full h-44 border-0"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            />
+                          ) : (
+                            <video src={hc.video_url} poster={hc.poster_url} controls playsInline className="w-full max-h-52 bg-black" />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Give BOTH Buttons (Blueprint Animation + Interactive 3D) ONLY when Physical Machine Controls Apply — User Can Tap OR Say by Voice! */}
                 {m.sender === 'assistant' &&
                   idx === visibleMessages.length - 1 &&
@@ -1585,18 +2756,22 @@ export const MobileApp: React.FC<Props> = ({
                     <div className="mt-3 pt-2.5 border-t border-[#f1f5f9] flex flex-wrap items-center gap-1.5">
                       {m.metadata?.show_visual_actions !== false && (
                         <>
-                          <button
-                            onClick={() => handleRequestLiveBlueprint(m)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e8f0fe] text-[#1a73e8] text-[10.5px] font-bold hover:bg-[#d2e3fc] cursor-pointer"
-                          >
-                            <Sparkles className="w-3 h-3" /> Illustration
-                          </button>
-                          <button
-                            onClick={() => handleRequestLive3D(m)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f3e8ff] text-[#7c3aed] text-[10.5px] font-bold hover:bg-[#e9d5ff] cursor-pointer"
-                          >
-                            <Box className="w-3 h-3" /> 3D view
-                          </button>
+                          {!m.metadata?.hazard_card && (
+                            <>
+                              <button
+                                onClick={() => handleRequestLiveBlueprint(m)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e8f0fe] text-[#1a73e8] text-[10.5px] font-bold hover:bg-[#d2e3fc] cursor-pointer"
+                              >
+                                <Sparkles className="w-3 h-3" /> Illustration
+                              </button>
+                              <button
+                                onClick={() => handleRequestLive3D(m)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f3e8ff] text-[#7c3aed] text-[10.5px] font-bold hover:bg-[#e9d5ff] cursor-pointer"
+                              >
+                                <Box className="w-3 h-3" /> 3D view
+                              </button>
+                            </>
+                          )}
                           {m.metadata?.visual_context?.asset_id && (
                             <button
                               onClick={() => setMachineOpen({ assetId: m.metadata!.visual_context.asset_id, hotspot: m.metadata?.hotspot, fault: ['fault', 'unsafe'].includes(m.metadata?.condition) })}
@@ -1607,20 +2782,87 @@ export const MobileApp: React.FC<Props> = ({
                           )}
                         </>
                       )}
-                      {m.metadata?.ticket?.report_html_url && (
+                      {(m.metadata?.dispatched_ticket?.report_html_url || m.metadata?.ticket?.report_html_url) && (
                         <a
-                          href={m.metadata.ticket.report_html_url}
+                          href={m.metadata.dispatched_ticket?.report_html_url || m.metadata.ticket?.report_html_url}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#fce8e6] text-[#ea4335] text-[10.5px] font-bold"
                         >
-                          <FileText className="w-3 h-3" /> {m.metadata.ticket.ticket_id} ↗
+                          <FileText className="w-3 h-3" /> {(m.metadata.dispatched_ticket || m.metadata.ticket).ticket_id} Report ↗
                         </a>
                       )}
                     </div>
                   )}
+                      </div>
+                      {targetIdx === idx + 1 && renderVoiceVisual()}
+                    </React.Fragment>
+                  ))}
+                </>
+              );
+            })()}
+
+            {/* Clickable Live Camera / Upload Photo Action Prompt when Vi asks to see the hazard */}
+            {pendingCameraCta && (
+              <div className="vi-camera-cta flow-card rounded-2xl bg-[#eff6ff] border-2 border-[#60a5fa] p-3 space-y-2 shadow-sm">
+                <div className="text-[11px] font-extrabold text-[#003d73] flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-[#1a73e8] shrink-0" />
+                  <span>{pendingCameraCta.prompt || 'Show Vi what is happening'}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {pendingCameraCta.mode === 'fire_live_camera' ? (
+                    <>
+                      <button
+                        onClick={startLiveCamera}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[10.5px] font-extrabold cursor-pointer shadow-xs"
+                      >
+                        <Radio className="w-3.5 h-3.5" /> Turn On Live Camera
+                      </button>
+                      <button
+                        onClick={() => { setPendingCameraCta(null); galleryInputRef.current?.click(); }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#cbd5e1] text-[#0f172a] text-[10.5px] font-bold hover:border-[#1a73e8] cursor-pointer"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" /> Upload Fire Photo / Video
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => { setPendingCameraCta(null); setShowCaptureSheet(true); }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white text-[10.5px] font-extrabold cursor-pointer shadow-xs"
+                      >
+                        <Camera className="w-3.5 h-3.5" /> Open Camera / Photo
+                      </button>
+                      <button
+                        onClick={() => { setPendingCameraCta(null); galleryInputRef.current?.click(); }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#cbd5e1] text-[#0f172a] text-[10.5px] font-bold hover:border-[#1a73e8] cursor-pointer"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" /> Upload from Gallery
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            ))}
+            )}
+
+            {/* Real-Time Streaming Live Voice Bubbles (Appears inline inside the exact same chat!) */}
+            {liveConnected && liveTurn.user && (
+              <div className="vi-user-bubble flow-card rounded-3xl p-3.5 text-xs leading-relaxed bg-[#e8f0fe] text-[#0f172a] border border-[#d2e3fc] ml-8 shadow-2xs">
+                <div className="text-[10px] font-bold opacity-70 mb-1 flex items-center gap-1.5">
+                  <span>{user.full_name.split(' ')[0]} · Live</span>
+                </div>
+                <div className="font-medium">{liveTurn.user}</div>
+              </div>
+            )}
+            {liveConnected && liveTurn.model && (
+              <div className="flow-card rounded-3xl p-3.5 text-xs leading-relaxed bg-white/95 border border-[#bfdbfe] text-[#0f172a] shadow-sm">
+                <div className="text-[10px] font-bold text-[#1a73e8] mb-1 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#16a34a] animate-ping" />
+                  <span>Vi · Speaking Live</span>
+                </div>
+                <div className="whitespace-pre-wrap">{liveTurn.model}</div>
+              </div>
+            )}
 
             {/* Optimistic User Bubble Shown IMMEDIATELY While VI Responds (Never a Blank Screen!) */}
             {pendingUserMsg && (
@@ -1634,9 +2876,9 @@ export const MobileApp: React.FC<Props> = ({
 
             <OutboxCards o={offline} firstName={user.full_name.split(' ')[0]} onOpenPack={() => setDrawerView('offline')} />
 
-            {micActive && liveCaption && (
+            {micActive && liveCaption && !liveTurn.user && !liveTurn.model && (
               <div className="flow-card rounded-2xl px-3.5 py-2 bg-[#eff6ff] border border-[#bfdbfe] text-xs text-[#003d73] font-semibold">
-                🎙️ “{liveCaption}”
+                🎙️ {liveCaption}
               </div>
             )}
 
@@ -1749,17 +2991,49 @@ export const MobileApp: React.FC<Props> = ({
                 />
               </div>
             )}
+            <div ref={chatBottomRef} className="h-4 shrink-0" />
           </div>
         )}
       </div>
 
-      {/* ===== NATIVE BOTTOM FLOATING GLASS CHAT BAR (VOICE ICON ALIGNED INSIDE RIGHT END OF PILL!) ===== */}
+      {/* ===== NATIVE BOTTOM FLOATING GLASS CHAT BAR (TAGGED MEDIA + VOICE ALWAYS AVAILABLE!) ===== */}
       {drawerView === 'none' && (
-        <div className="absolute inset-x-0 bottom-0 px-3 py-2.5 bg-white/95 backdrop-blur-xl border-t border-[#e2e8f0] z-20">
-          <div className="flex items-center gap-2 bg-[#f8fafc] border border-[#e2e8f0] focus-within:border-[#4285f4] focus-within:bg-white rounded-full px-1.5 py-1.5 shadow-2xs transition">
+        <div className="absolute inset-x-0 bottom-0 px-3 py-2.5 bg-white/95 backdrop-blur-xl border-t border-[#e2e8f0] z-20 space-y-2">
+          {stagedMedia && (
+            <div className="vi-staged-media flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl bg-[#eef4ff] border border-[#bfdbfe]">
+              {stagedMedia.isVideo ? (
+                <video src={stagedMedia.serverUrl || stagedMedia.previewUrl} muted playsInline className="w-11 h-11 rounded-xl object-cover bg-black shrink-0" />
+              ) : (
+                <img src={stagedMedia.serverUrl || stagedMedia.previewUrl} alt={stagedMedia.name} className="w-11 h-11 rounded-xl object-cover shrink-0 border border-white shadow-2xs" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-[10.5px] font-extrabold text-[#005298] truncate">
+                  {recordingTaggedVoice ? '🎙️ Recording voice about this photo…' : `📎 ${stagedMedia.name}`}
+                </div>
+                <div className="text-[9.5px] text-[#475569] leading-tight">
+                  {recordingTaggedVoice
+                    ? 'Tap the red Mic again to send media + voice together'
+                    : 'Tap Mic to speak, or tap Send'}
+                </div>
+              </div>
+              <button
+                onClick={clearStagedMedia}
+                className="w-6 h-6 rounded-full bg-white text-[#64748b] hover:text-[#dc2626] flex items-center justify-center shrink-0 cursor-pointer"
+                title="Remove attached media"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 bg-[#f8fafc] border border-[#e2e8f0] focus-within:border-[#4285f4] focus-within:bg-white rounded-full px-1.5 py-1.5 shadow-2xs transition">
             <button
               onClick={() => setShowCaptureSheet(true)}
-              className="w-9 h-9 rounded-full bg-white border border-[#e2e8f0] text-[#0f172a] flex items-center justify-center hover:border-[#4285f4] transition cursor-pointer shrink-0"
+              className={`w-9 h-9 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                stagedMedia
+                  ? 'bg-[#e8f0fe] border-[#1a73e8] text-[#1a73e8]'
+                  : 'bg-white border-[#e2e8f0] text-[#0f172a] hover:border-[#4285f4]'
+              }`}
               title="Camera: live, image, video or upload"
               aria-label="Show Vi something"
             >
@@ -1771,7 +3045,7 @@ export const MobileApp: React.FC<Props> = ({
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder="Ask Vi anything, in any language…"
+              placeholder={stagedMedia ? 'Describe photo or tap Mic to speak…' : 'Ask Vi anything, in any language…'}
               className="flex-1 min-w-0 bg-transparent text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none px-1"
             />
             {sending ? (
@@ -1782,32 +3056,51 @@ export const MobileApp: React.FC<Props> = ({
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
               </button>
-            ) : inputText.trim() ? (
-              <button
-                onClick={() => handleSend()}
-                className="w-9 h-9 rounded-full bg-[#005298] hover:bg-[#00427a] text-white flex items-center justify-center transition cursor-pointer shrink-0"
-                title="Send"
-              >
-                <Send className="w-4 h-4" />
-              </button>
             ) : (
-              <button
-                onClick={onToggleMic}
-                className={`w-9 h-9 rounded-full liquid-orb-inline text-white flex items-center justify-center cursor-pointer shrink-0 ${
-                  micActive ? 'listening' : 'hover:scale-105'
-                }`}
-                title={micActive ? 'End live voice' : 'Tap to speak'}
-              >
-                {micActive ? (
-                  <div className="flex items-center gap-[2.5px] h-4">
-                    <span className="voice-eq-bar !w-[2.5px] h-2" style={{ animationDelay: '0s' }} />
-                    <span className="voice-eq-bar !w-[2.5px] h-4" style={{ animationDelay: '0.18s' }} />
-                    <span className="voice-eq-bar !w-[2.5px] h-2.5" style={{ animationDelay: '0.36s' }} />
-                  </div>
-                ) : (
-                  <Mic className="w-4 h-4" />
+              <>
+                {(inputText.trim() || stagedMedia) && (
+                  <button
+                    onClick={() => handleSend()}
+                    className="w-9 h-9 rounded-full bg-[#005298] hover:bg-[#00427a] text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                    title={stagedMedia ? 'Send tagged photo' : 'Send'}
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
                 )}
-              </button>
+                {(inJourney || liveConnected || recordingTaggedVoice) && (
+                <button
+                  onClick={stagedMedia ? handleToggleTaggedVoice : onToggleMic}
+                  className={`w-9 h-9 rounded-full text-white flex items-center justify-center cursor-pointer shrink-0 ${
+                    recordingTaggedVoice
+                      ? 'bg-[#dc2626] animate-pulse shadow-md'
+                      : liveConnected && micMuted
+                        ? 'bg-[#d97706] hover:bg-[#b45309] shadow-sm'
+                        : `liquid-orb-inline ${micActive ? 'listening' : 'hover:scale-105'}`
+                  }`}
+                  title={
+                    stagedMedia
+                      ? 'Start live voice chat with your tagged photo'
+                      : liveConnected && micMuted
+                        ? 'Resume listening in this chat'
+                        : liveConnected
+                          ? 'Pause listening (stays in this chat)'
+                          : 'Start live voice in this chat'
+                  }
+                >
+                  {recordingTaggedVoice || (liveConnected && !micMuted) || (!liveConnected && micActive) ? (
+                    <div className="flex items-center gap-[2.5px] h-4">
+                      <span className="voice-eq-bar !w-[2.5px] h-2" style={{ animationDelay: '0s' }} />
+                      <span className="voice-eq-bar !w-[2.5px] h-4" style={{ animationDelay: '0.18s' }} />
+                      <span className="voice-eq-bar !w-[2.5px] h-2.5" style={{ animationDelay: '0.36s' }} />
+                    </div>
+                  ) : liveConnected && micMuted ? (
+                    <MicOff className="w-4 h-4" />
+                  ) : (
+                    <Mic className="w-4 h-4" />
+                  )}
+                </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -1851,13 +3144,19 @@ export const MobileApp: React.FC<Props> = ({
               </button>
 
               {geoContext && (
-                <div className="bg-[#f0fdfa] border border-[#99f6e4] rounded-2xl p-2.5 space-y-0.5 text-[10.5px] shrink-0">
-                  <div className="font-bold text-[#0f766e] flex items-center justify-between">
-                    <span className="flex items-center gap-1"><MapPin className="w-3 h-3" /> {geoContext.state}</span>
-                    <button onClick={() => { onUseRealGPS(); setDrawerOpen(false); }} className="text-[#1a73e8] font-bold cursor-pointer">
+                <div className="bg-[#f0fdfa] border border-[#99f6e4] rounded-2xl p-2.5 space-y-1 text-[10.5px] shrink-0">
+                  <div className="font-bold text-[#0f766e] flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1 truncate"><MapPin className="w-3 h-3 shrink-0" /> {geoContext.building || geoContext.state}</span>
+                    <button onClick={() => { onUseRealGPS(); setDrawerOpen(false); }} className="text-[#1a73e8] font-bold cursor-pointer shrink-0">
                       GPS ↻
                     </button>
                   </div>
+                  <div className="text-[#0f172a] font-semibold">Assembly: {geoContext.nearest_assembly}</div>
+                  {Array.isArray(geoContext.extinguisher_stations) && geoContext.extinguisher_stations.length > 0 && (
+                    <div className="text-[#0f766e] text-[9.5px] font-semibold">
+                      {geoContext.extinguisher_stations.length} fire extinguishers mapped nearby
+                    </div>
+                  )}
                   <div className="text-[#334155]">{geoContext.weather.advisory}</div>
                 </div>
               )}
@@ -2046,7 +3345,107 @@ export const MobileApp: React.FC<Props> = ({
         <MachineSheet assetId={machineOpen.assetId} hotspot={machineOpen.hotspot} fault={machineOpen.fault} onClose={() => setMachineOpen(null)} onOpenSop={(id) => setSopOpen({ sopId: id })} />
       )}
       {sopOpen && <SopSheet sopId={sopOpen.sopId} lineN={sopOpen.n} onClose={() => setSopOpen(null)} />}
-      {cameraMode && <CameraSheet mode={cameraMode} onClose={() => setCameraMode(null)} onSend={(f, q) => void sendMedia(f, q)} />}
+      {cameraMode && (
+        <CameraSheet
+          mode={cameraMode}
+          onClose={() => setCameraMode(null)}
+          onSend={(f, q) => {
+            if (q && q.trim()) void sendMedia(f, q);
+            else stageFileForInput(f);
+          }}
+        />
+      )}
+
+      {/* Enterprise Ticket Detail Sheet (Clicking ANY Ticket opens routing queue, photos, completed steps, audit log & separate Report!) */}
+      {selectedTicketId && (() => {
+        const sel = tickets.find((tk) => tk.ticket_id === selectedTicketId);
+        if (!sel) return null;
+        return (
+          <TicketDetailSheet
+            ticket={sel}
+            isApprover={isApprover}
+            busy={ticketBusy === sel.ticket_id}
+            onClose={() => setSelectedTicketId(null)}
+            onApprove={(tk, action) =>
+              void runTicketAction(tk.ticket_id, async () => {
+                await api.decideTicket(tk.ticket_id, 'approve', approvingAs, action || '');
+                playApprovalChime();
+                return `${tk.ticket_id} approved & crew dispatched.`;
+              })
+            }
+            onReject={(tk) =>
+              void runTicketAction(tk.ticket_id, async () => {
+                await api.decideTicket(tk.ticket_id, 'reject', approvingAs);
+                return `${tk.ticket_id} rejected.`;
+              })
+            }
+            onCloseJob={(tk, fix) =>
+              void runTicketAction(tk.ticket_id, async () => {
+                await api.closeTicket(tk.ticket_id, fix);
+                return `${tk.ticket_id} closed & saved to Past Fixes.`;
+              })
+            }
+            onOpenFormalReport={(tk) => void openReport('incident', tk.ticket_id)}
+          />
+        );
+      })()}
+
+      {/* Standalone Manager / Approver Incoming Urgent Alert Pop-Up (inside MobileApp!) */}
+      {isApprover && managerPopupTicket && (
+        <div className="absolute inset-0 z-50 bg-[#0f172a]/70 backdrop-blur-xs flex items-center justify-center p-3">
+          <div className="w-full bg-white rounded-3xl border-2 border-[#dc2626] shadow-2xl overflow-hidden">
+            <div className="bg-[#dc2626] text-white px-4 py-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 animate-pulse shrink-0" />
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider opacity-90">
+                    Urgent Field Escalation · {managerPopupTicket.severity || 'P1'}
+                  </div>
+                  <div className="text-xs font-extrabold">{managerPopupTicket.ticket_id}</div>
+                </div>
+              </div>
+              <button onClick={() => setManagerPopupTicket(null)} className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-2.5">
+              <div className="text-xs font-extrabold text-[#0f172a]">{managerPopupTicket.title}</div>
+              <p className="text-[11px] text-[#334155] bg-[#fef2f2] border border-[#fecaca] rounded-xl p-2.5">{managerPopupTicket.summary}</p>
+              <div className="text-[10px] text-[#475569]">
+                <strong>Reporter:</strong> {managerPopupTicket.reporter_name} · <strong>Site:</strong> {managerPopupTicket.site_id}
+              </div>
+              <input
+                value={popupCorrective}
+                onChange={(e) => setPopupCorrective(e.target.value)}
+                placeholder="Corrective Actions / Dispatch Instructions (optional)..."
+                className="w-full text-[11px] px-3 py-2 rounded-xl border border-[#fecaca] bg-[#fffafa] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#dc2626]"
+              />
+              <div className="flex gap-2 pt-1">
+                <button
+                  onClick={() =>
+                    void runTicketAction(managerPopupTicket.ticket_id, async () => {
+                      await api.decideTicket(managerPopupTicket.ticket_id, 'approve', approvingAs, popupCorrective.trim());
+                      playApprovalChime();
+                      setPopupCorrective('');
+                      setManagerPopupTicket(null);
+                      return `Approved ${managerPopupTicket.ticket_id} — Emergency crew dispatched.`;
+                    })
+                  }
+                  className="flex-1 py-2.5 rounded-xl bg-[#16a34a] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  ✓ Approve &amp; Dispatch Team
+                </button>
+                <button
+                  onClick={() => setManagerPopupTicket(null)}
+                  className="px-3 py-2.5 rounded-xl bg-[#f1f5f9] text-[#475569] text-xs font-bold cursor-pointer"
+                >
+                  Later
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

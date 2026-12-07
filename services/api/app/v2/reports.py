@@ -74,24 +74,89 @@ def build_job_report(req: ReportIn) -> dict:
         (d for d in v2.drona_all() if asset and d["assetId"] == asset["assetId"] and d.get("componentId") == rec.get("componentId")), None)
     tl = rec.get("timeline") or []
     dec = next((t for t in tl if t.get("status") in ("approved", "rejected")), None)
-    facts = {"type": req.type, "request": {x: rec.get(x) for x in ("requestId", "title", "finding", "priority", "status", "approver", "requestedBy",
-                                                                     "createdAt", "evidence", "closure", "actionType")},
-             "machine": {x: asset.get(x) for x in ("assetId", "name", "serialNumber", "zone")} if asset else rec.get("assetId"),
-             "sopLines": [f"{c['sopId']} line {c['n']}: {c['text']}" for c in cites], "parts": [p_["materialCode"] + " " + p_["description"] for p_ in parts],
-             "pastFix": {x: drona.get(x) for x in ("cardId", "verifiedFix")} if drona else None, "timeline": tl}
-    kind = "Work Completion Report (WCR)" if req.type == "wcr" else "Incident / Hazard Report"
-    summary, model = None, None
+    ev = rec.get("evidence") or ""
+    atts: list[str] = list(dict.fromkeys(str(x) for x in (rec.get("attachments") or []) if str(x).strip()))
+    if (ev.startswith("/") or ev.startswith("http")) and ev not in atts:
+        atts.insert(0, ev)
+    photos = list(dict.fromkeys(a for a in atts if not a.lower().endswith((".mp4", ".webm", ".mov"))))
+    videos = list(dict.fromkeys(a for a in atts if a.lower().endswith((".mp4", ".webm", ".mov"))))
+    if videos and not photos:
+        try:
+            import subprocess
+            from pathlib import Path
+
+            v0 = videos[0]
+            if v0.startswith("/media/sample_media/uploads/"):
+                up_dir = Path(__file__).resolve().parents[4] / "data" / "sample_media" / "uploads"
+                vp = up_dir / Path(v0).name
+                if vp.exists():
+                    tp = vp.with_suffix(".jpg")
+                    if not tp.exists():
+                        subprocess.run(
+                            ["ffmpeg", "-y", "-ss", "00:00:01", "-i", str(vp), "-frames:v", "1", "-q:v", "3", str(tp)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False,
+                        )
+                    if tp.exists():
+                        photos.append(f"/media/sample_media/uploads/{tp.name}")
+        except Exception:  # noqa: BLE001
+            pass
+    gps_zone = rec.get("geo")
+    if not gps_zone:
+        try:
+            from app.vi.mcp_tools import geo_weather_connector
+
+            gps_zone = geo_weather_connector.resolve_geo_and_weather(site_id=rec.get("viSiteId") or "SITE-RA")
+        except Exception:  # noqa: BLE001
+            gps_zone = None
+    completed_steps = list(rec.get("completedSteps") or [])
+    corrective_action = (rec.get("correctiveAction") or (dec.get("note") if dec else "") or "").strip()
+    queue_name = rec.get("queueName") or rec.get("approver") or "Shift Operations & HSE Queue"
+
+    facts = {
+        "type": req.type,
+        "request": {x: rec.get(x) for x in ("requestId", "title", "finding", "priority", "status", "approver", "requestedBy",
+                                            "createdAt", "evidence", "closure", "actionType", "doneLabel")},
+        "queueName": queue_name,
+        "correctiveAction": corrective_action,
+        "completedSteps": completed_steps,
+        "machine": {x: asset.get(x) for x in ("assetId", "name", "serialNumber", "zone")} if asset else rec.get("assetId"),
+        "location": {
+            "site": (gps_zone or {}).get("name"),
+            "building": (gps_zone or {}).get("building"),
+            "nearestAssembly": (gps_zone or {}).get("nearest_assembly"),
+            "extinguishers": [s.get("type") + " @ " + s.get("location", "") for s in ((gps_zone or {}).get("extinguisher_stations") or [])[:3]],
+        },
+        "sopLines": [f"{c['sopId']} line {c['n']}: {c['text']}" for c in cites],
+        "parts": [p_["materialCode"] + " " + p_["description"] for p_ in parts],
+        "pastFix": {x: drona.get(x) for x in ("cardId", "verifiedFix")} if drona else None,
+        "timeline": tl,
+    }
+    kind = "Work Completion Report (WCR)" if req.type == "wcr" else "Incident & Dispatch Report"
+    summary, incident_cause, immediate_actions, corrective_preventive, model = None, "", "", "", None
     try:
-        out = genai.generate_json([{"text": "Facts (the ONLY source):\n" + json.dumps(facts, ensure_ascii=False, default=str) + "\n\nReturn ONLY JSON: "
-                                   + ('{"summary": str (3 short sentences: what was found, what was done and approved, current status)}' if req.type == "wcr" else
-                                      '{"summary": str (3 short sentences: what happened, immediate safety action, who was informed)}')}],
-                                  "You write concise, factual Vedanta field reports. Never invent facts, numbers, names or times.")
-        summary, model = out.get("summary"), genai.ANALYZE_MODEL
+        out = genai.generate_json(
+            [{"text": "Facts (the ONLY source):\n" + json.dumps(facts, ensure_ascii=False, default=str) + "\n\nReturn ONLY JSON: "
+              + ('{"summary": str (3-4 factual sentences: what was found, what was repaired/approved, current status), '
+                 '"incident_cause": str, "immediate_actions": str, "corrective_preventive": str}'
+                 if req.type == "wcr" else
+                 '{"summary": str (4 concise factual sentences covering what happened, exact hazard/location classification, immediate worker safety steps/evacuation, and emergency team dispatch/corrective action), '
+                 '"incident_cause": str (observed hazard origin & conditions from facts), '
+                 '"immediate_actions": str (containment/evacuation steps taken & SOP safeguards), '
+                 '"corrective_preventive": str (supervisor dispatch, engineering repair & preventive safeguards)}')}],
+            "You write thorough, strictly factual Vedanta HSE incident reports. Never invent facts, numbers, names or times.",
+        )
+        summary = out.get("summary")
+        incident_cause = out.get("incident_cause") or ""
+        immediate_actions = out.get("immediate_actions") or ""
+        corrective_preventive = out.get("corrective_preventive") or ""
+        model = genai.ANALYZE_MODEL
     except Exception:  # noqa: BLE001
         pass
     if not summary:
-        summary = f"{rec['requestId']}: {rec.get('title')}. Status: {STATUS.get(rec.get('status'), rec.get('status'))}." + (
-            f" Fixed by: {(rec.get('closure') or {}).get('fix')}." if rec.get("closure") else "")
+        summary = f"{rec['requestId']}: {rec.get('title')}. {rec.get('finding') or ''} Dispatched to {queue_name}. Status: {STATUS.get(rec.get('status'), rec.get('status'))}.".strip()
+        incident_cause = incident_cause or (rec.get("finding") or "Field hazard or defect detected on site.")
+        immediate_actions = immediate_actions or ("; ".join(completed_steps[:3]) if completed_steps else "Safety alert triggered & zone secured per SOP.")
+        corrective_preventive = corrective_preventive or corrective_action or f"Assigned to {queue_name} for inspection, repair & verification."
         model = "rules"
     now = dt.datetime.now(dt.timezone.utc)
     rid = f"{'WCR' if req.type == 'wcr' else 'INC'}-{uuid.uuid4().hex[:6].upper()}"
@@ -99,17 +164,23 @@ def build_job_report(req: ReportIn) -> dict:
     row = {"requestId": rec["requestId"], "vertical": d.get("vertical", rec.get("demoId")), "demoId": rec.get("demoId"), "title": rec.get("title"),
            "finding": rec.get("finding"), "priority": rec.get("priority"), "status": rec.get("status"),
            "statusLabel": STATUS.get(rec.get("status"), rec.get("status")) if rec.get("status") != "next_step" else f"Approved · {rec.get('doneLabel')}",
-           "approver": rec.get("approver"), "requestedBy": rec.get("requestedBy"), "assetId": rec.get("assetId"), "createdAt": rec.get("createdAt"),
+           "approver": rec.get("approver"), "queueName": queue_name, "requestedBy": rec.get("requestedBy"), "assetId": rec.get("assetId"), "createdAt": rec.get("createdAt"),
            "decidedAt": dec.get("at") if dec else None, "decidedBy": dec.get("by") if dec else None, "minutesToDecision": None,
-           "evidence": rec.get("evidence"), "citations": cites}
-    rep_ = {"reportId": rid, "title": f"Vi {kind}", "kind": kind, "type": req.type, "site": SITE, "shift": _shift(now),
+           "correctiveAction": corrective_action, "doneLabel": rec.get("doneLabel"),
+           "evidence": rec.get("evidence"), "attachments": atts, "photos": photos, "videos": videos, "citations": cites}
+    rep_ = {"reportId": rid, "title": f"Vedanta · {kind}", "kind": kind, "type": req.type, "site": (gps_zone or {}).get("name") or SITE, "shift": _shift(now),
             "date": now.astimezone(IST).strftime("%d %b %Y"), "createdAt": now.isoformat(timespec="seconds"), "scope": d.get("vertical") or "Job",
-            "preparedBy": "Vi · Vedanta Intelligence Agent", "requestedBy": req.requestedBy or rec.get("requestedBy") or "Worker", "summary": summary,
-            "summaryModel": model, "kpis": {"requests": 1, "approved": int(rec.get("status") in ("approved", "next_step", "closed")),
-                                           "pending": int(rec.get("status") == "pending_approval"), "rejected": int(rec.get("status") == "rejected"),
-                                           "p1": int(rec.get("priority") == "P1"), "avgMinutesToDecision": None, "findings": 0, "unsafeOrFault": 0},
-            "byVertical": [], "requests": [row], "findings": req.findings[:5], "job": {"machine": facts["machine"], "parts": parts, "pastFix": drona,
-                                                                                       "closure": rec.get("closure"), "timeline": tl},
+            "preparedBy": "Vi · Vedanta Intelligence Agent", "requestedBy": req.requestedBy or rec.get("requestedBy") or "Worker",
+            "summary": summary, "incidentCause": incident_cause, "immediateActions": immediate_actions, "correctivePreventive": corrective_preventive,
+            "summaryModel": model, "gpsZone": gps_zone, "photos": photos, "videos": videos, "attachments": atts,
+            "completedSteps": completed_steps, "queueName": queue_name, "correctiveAction": corrective_action,
+            "canHandleLocally": rec.get("canHandleLocally", True), "hazardId": rec.get("hazardId") or "",
+            "continuousLearningId": rec.get("continuousLearningId") or "",
+            "kpis": {"requests": 1, "approved": int(rec.get("status") in ("approved", "next_step", "closed")),
+                     "pending": int(rec.get("status") == "pending_approval"), "rejected": int(rec.get("status") == "rejected"),
+                     "p1": int(rec.get("priority") == "P1"), "avgMinutesToDecision": None, "findings": 0, "unsafeOrFault": 0},
+            "byVertical": [], "requests": [row], "findings": req.findings[:5],
+            "job": {"machine": facts["machine"], "parts": parts, "pastFix": drona, "closure": rec.get("closure"), "timeline": tl},
             "recipient": RECIPIENT, "link": f"/?report={rid}",
             "email": {"mode": "compose", "to": RECIPIENT, "subject": f"Vi {kind} {rid} · {rec['requestId']} · {rec.get('title')}"[:180],
                       "note": "Opens a prefilled email. Automatic sending needs Gmail API delegation from an org admin."},

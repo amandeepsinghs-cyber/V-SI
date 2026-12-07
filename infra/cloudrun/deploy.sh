@@ -34,7 +34,7 @@ gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" \
   --execution-environment gen2 \
   --add-volume name=vistate,type=cloud-storage,bucket=$PROJECT-vi-state,mount-options=only-dir=live \
   --add-volume-mount volume=vistate,mount-path=/state \
-  --set-env-vars "VSI_UI=vi,VSI_GCP_PROJECT=$PROJECT,VSI_ANALYZE_MODEL=gemini-4-argon,VSI_FRAME_MODEL=gemini-4-argon,VSI_THINKING_LEVEL=LOW,VSI_STORE=firestore,VSI_FIRESTORE_DB=vsi-ops,VSI_VI_STATE=/state,VSI_RETRIEVAL=on,VSI_VECTOR_REGION=asia-southeast1,VSI_LIVE_REGION=asia-south1,VSI_LIVE_MAX_S=1200,VSI_RATE_PER_10MIN=120,VSI_TTS_VOICE=Achernar,VSI_LIVE_VOICE=Achernar,VSI_ADMIN_CODE=${VSI_ADMIN_CODE:-}" \
+  --set-env-vars "VSI_UI=vi,VSI_GCP_PROJECT=$PROJECT,VSI_ANALYZE_MODEL=gemini-4-argon,VSI_FRAME_MODEL=gemini-4-argon,VSI_THINKING_LEVEL=LOW,VSI_STORE=firestore,VSI_FIRESTORE_DB=vsi-ops,VSI_VI_STATE=/state,VSI_RETRIEVAL=on,VSI_VECTOR_REGION=asia-southeast1,VSI_LIVE_REGION=asia-south1,VSI_LIVE_MAX_S=1200,VSI_RATE_PER_10MIN=120,VSI_TTS_VOICE=Aoede,VSI_LIVE_VOICE=Aoede,VSI_ADMIN_CODE=${VSI_ADMIN_CODE:-}" \
   --labels app=v-si,datacloud=jetski,build=vi-$SHA
 gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.traffic)'
 VSI_TAG=next VSI_URL=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format=json | python3 -c "import json,sys;print([t for t in json.load(sys.stdin)[\"status\"][\"traffic\"] if t.get(\"tag\")==\"next\"][0][\"url\"])") bash infra/cloudrun/smoke_preview.sh

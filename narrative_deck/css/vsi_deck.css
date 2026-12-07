@@ -1,20 +1,20 @@
 /* Vi narrative deck v2 — self-contained styles (no web fonts, no CDNs).
    Design canvas is 1440×900; js/deck_controller.js scales it to fit any viewport. */
 :root {
-  --navy: #0b2545;
-  --navy-2: #13315c;
+  --navy: #003d73;
+  --navy-2: #004f8f;
   --ink: #1b2533;
   --muted: #5b6878;
   --line: #dfe4ea;
   --soft: #f5f7fa;
-  --blue: #1a5fb4;
-  --green: #0f7a4f;
-  --green-soft: #e7f5ee;
+  --blue: #0066b3;
+  --green: #008a43;
+  --green-soft: #e6f6ed;
   --amber: #a15c00;
   --amber-soft: #fff4e2;
   --red: #b3261e;
   --red-soft: #fdecea;
-  --ai: linear-gradient(120deg, #1a73e8 0%, #6a4fd8 55%, #0a9a8c 100%);
+  --ai: linear-gradient(120deg, #0066b3 0%, #0a8f8a 55%, #00A651 100%);  /* Vedanta blue → green, as in the Vi logo */
   --font: "Google Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
   --mono: "Roboto Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
@@ -117,7 +117,7 @@ h2 { font-size: 33px; line-height: 1.15; max-width: 1180px; }
 .ai-num { background-image: var(--ai); }
 
 /* title slide */
-.hero { justify-content: center; padding-left: 96px; padding-right: 96px; background: radial-gradient(1200px 500px at 85% 10%, #eef3ff 0%, #fff 60%); }
+.hero { justify-content: center; padding-left: 96px; padding-right: 96px; background: radial-gradient(1200px 500px at 85% 10%, #eaf3fa 0%, #fff 60%); }
 .hero .tagline { font-size: 24px; color: var(--navy-2); margin: 16px 0 0; font-weight: 500; max-width: 1100px; line-height: 1.4; }
 .hero .ai-line { height: 4px; width: 120px; border-radius: 4px; background: var(--ai); margin: 26px 0 26px; }
 .chips3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 30px; max-width: 1200px; }
@@ -173,7 +173,7 @@ h2 { font-size: 33px; line-height: 1.15; max-width: 1180px; }
 .dbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .dbtn { text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 9px 12px; cursor: pointer; font: 500 13px var(--font); color: var(--navy); }
 .dbtn small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; font-weight: 400; }
-.dbtn.on { border-color: transparent; background: linear-gradient(#f4f6ff,#f4f6ff) padding-box, var(--ai) border-box; border: 1.5px solid transparent; }
+.dbtn.on { border-color: transparent; background: linear-gradient(#f2f8fd,#f2f8fd) padding-box, var(--ai) border-box; border: 1.5px solid transparent; }
 .dbtn.wide { grid-column: span 2; }
 .beats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .beats li { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; color: var(--ink); line-height: 1.4; }
@@ -189,7 +189,7 @@ h2 { font-size: 33px; line-height: 1.15; max-width: 1180px; }
 .lane { border-radius: 14px; padding: 12px 14px; border: 1px solid var(--line); }
 .lane .lt { font-size: 11.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
 .lane.gcp { border: 1.5px solid #8ab4f8; background: #f8fbff; }
-.lane.ai { border: 1.5px solid transparent; background: linear-gradient(#fcfaff,#fcfaff) padding-box, var(--ai) border-box; }
+.lane.ai { border: 1.5px solid transparent; background: linear-gradient(#f5fbf8,#f5fbf8) padding-box, var(--ai) border-box; }
 .lane.lake { background: #f4faf6; border-color: #b7dfc5; }
 .lane.gov { background: #fffaf1; border-color: #f3d7a6; }
 .nd { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 7px; }
@@ -341,3 +341,10 @@ h2 { font-size: 40px; line-height: 1.12; max-width: 1280px; }
 .arch-flow li i { font-style: normal; flex: none; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg,#0066b3,#00A651); color: #fff; font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .arch-fig { margin: 8px 0 0; display: flex; justify-content: center; }
 .arch-fig img { max-width: 100%; max-height: 600px; width: auto; height: auto; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+
+/* I-62: same logo as the app (vi-mark.svg) and a larger title kicker */
+.vi-mark { height: 30px; width: auto; vertical-align: middle; }
+.vi-mark.xl { height: 92px; }
+.kicker.hero-kicker { font-size: 19px; letter-spacing: 1.8px; margin-bottom: 14px; }
+.tagline2.sev-navy { color: var(--navy); }
+.card.navy .ref { color: #cfe3f5; }

@@ -39,6 +39,51 @@ export function runDemoAction(a: DemoAction) {
   window.dispatchEvent(new CustomEvent('vi-demo', { detail: a }));
 }
 
+const HAZARD_STORIES: Flow = {
+  id: 'HAZARDS',
+  title: 'Vedanta 10-Act Customer Demo Flow',
+  who: 'PPE · Crusher · Oil Kit · Fire Video · Molten Auto-Dispatch · Methane · Report',
+  minutes: 10,
+  steps: [
+    {
+      title: 'Act 1: New Employee Day-1 Onboarding & PPE',
+      story: 'Ramesh starts Shift A on the crusher deck and asks what PPE and pre-shift safety rules apply.',
+      action: { type: 'ask', text: 'Hi Vi, today is my first shift on the crusher deck. What mandatory PPE do I need and what general safety rules must I check before starting?' },
+      expect: 'Grounded Vedanta onboarding answer with verified SOP references and clickable PPE steps.',
+    },
+    {
+      title: 'Act 2: Daily Machine Ops — Jaw Crusher CR-04',
+      story: 'Worker learns how to safely inspect & start Primary Jaw Crusher CR-04 and toggles 3D / Blueprint by voice.',
+      action: { type: 'ask', text: 'What is this Primary Jaw Crusher CR-04 machine and how do I safely inspect and start it step by step?' },
+      expect: 'Shows Jaw Crusher steps + interactive 3D Crusher & Blueprint views on demand.',
+    },
+    {
+      title: 'Act 3: Small Oil Spill — 4-Step Boom Kit Containment',
+      story: 'Small contained hydraulic oil spill near Conveyor CV-12; worker asks how to use the 240L spill kit.',
+      action: { type: 'ask', text: 'There is a small hydraulic oil spill near Conveyor CV-12 and a spill kit is available. Show me how to lay the yellow boom ring and tie the rope.' },
+      expect: 'Guides 4-step yellow boom containment and logs optional supervisor update.',
+    },
+    {
+      title: 'Act 4-5: Conveyor Fire Video + Extinguisher GPS Guide',
+      story: 'Worker uploads/streams Conveyor CV-12 fire video; Vi identifies the fire FIRST and names the exact rated extinguisher at Pillar B-4.',
+      action: { type: 'sample', sampleId: 'CONVEYOR-FIRE-VIDEO', text: 'Identify this fire hazard from the video and tell me which extinguisher in my building to use.' },
+      expect: 'Identifies conveyor friction fire first, advises ABC/CO2 at Pillar B-4, and warns against water.',
+    },
+    {
+      title: 'Act 6: Molten Metal Spill — Immediate P1 Auto-Dispatch',
+      story: 'Uncontrolled molten metal ladle spill (can_handle_locally = false). Vi does NOT wait for confirmation.',
+      action: { type: 'ask', text: 'There is a molten metal spill from the furnace ladle on the casthouse floor! What do I do right now?' },
+      expect: 'Immediately auto-dispatches P1 Casthouse Emergency Crew, warns NO WATER, and links the Formal Incident Report.',
+    },
+    {
+      title: 'Act 9-10: Manager Approves, Adds Corrective Action & Opens Report',
+      story: 'Shift Supervisor enters optional corrective instructions, approves dispatch (silently archived), and views full multimedia report.',
+      action: { type: 'approve' },
+      expect: 'Worker notified live and 7-section Formal Incident & Dispatch Report includes photos, fire video, GPS zone & corrective action.',
+    },
+  ],
+};
+
 const CEO_PATH: Flow = {
   id: 'CEO',
   title: 'CEO path',
@@ -70,7 +115,7 @@ export const DemoGuide: React.FC<{ onClose?: () => void; onlyJourney?: string | 
   startFlow,
 }) => {
   const [journeys, setJourneys] = useState<any[]>([]);
-  const [open, setOpen] = useState<string | null>(startFlow || onlyJourney || 'CEO');
+  const [open, setOpen] = useState<string | null>(startFlow || onlyJourney || 'HAZARDS');
   const [done, setDone] = useState<Record<string, boolean>>({});
   useEffect(() => {
     fetch('/api/v2/journeys')
@@ -93,7 +138,7 @@ export const DemoGuide: React.FC<{ onClose?: () => void; onlyJourney?: string | 
         ...(j.beats || []).map((b: any) => ({ t: b.t, title: tidy(b.title), story: tidy(b.story), action: b.action, expect: tidy(b.expect) })),
       ],
     }));
-    const all = [CEO_PATH, ...js];
+    const all = [HAZARD_STORIES, CEO_PATH, ...js];
     return onlyJourney ? all.filter((f) => f.id === onlyJourney) : all;
   }, [journeys, onlyJourney]);
 

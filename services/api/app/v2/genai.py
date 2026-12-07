@@ -11,14 +11,18 @@ import urllib.error
 import urllib.request
 
 PROJECT = os.environ.get("VSI_GCP_PROJECT", "v-si-516005")
+API_KEY = (os.environ.get("VSI_GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
 URL = "https://aiplatform.googleapis.com/v1/projects/{p}/locations/global/publishers/google/models/{m}:generateContent"
 # PR.1b: the asia-southeast1 regional endpoint answered Argon in 2.9–4.9 s with no spikes (12/12) while global spiked to
 # 16–35 s (2/12). Primary = regional; the hedged request goes to the other endpoint (route diversity cuts the tail).
 LOCATION = os.environ.get("VSI_ANALYZE_LOCATION", "asia-southeast1")
 REGIONAL_URL = "https://{loc}-aiplatform.googleapis.com/v1/projects/{p}/locations/{loc}/publishers/google/models/{m}:generateContent"
+DEV_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={k}"
 
 
 def _url(model: str, loc: str) -> str:
+    if API_KEY:
+        return DEV_API_URL.format(m=model, k=API_KEY)
     return URL.format(p=PROJECT, m=model) if loc == "global" else REGIONAL_URL.format(loc=loc, p=PROJECT, m=model)
 ANALYZE_MODEL = os.environ.get("VSI_ANALYZE_MODEL", "gemini-4-argon")
 # Single-frame live checks: fastest model that passes the fixture test (chosen in step 2 verification)
@@ -39,10 +43,21 @@ def _fetch_token() -> str:
         creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         creds.refresh(google.auth.transport.requests.Request())
         return creds.token
-    except Exception:  # noqa: BLE001  local dev: the user's gcloud login
-        out = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True, check=True,
-                             env={**os.environ, "CLOUDSDK_METRICS_ENVIRONMENT": "datacloud.jetski"})
-        return out.stdout.strip()
+    except Exception:  # noqa: BLE001  local dev: user's gcloud login or ADC CLI fallback
+        for cmd in (
+            ["gcloud", "auth", "print-access-token"],
+            ["gcloud", "auth", "application-default", "print-access-token"],
+        ):
+            try:
+                out = subprocess.run(
+                    cmd, capture_output=True, text=True, check=True,
+                    env={**os.environ, "GOOGLE_API_USE_CLIENT_CERTIFICATE": "false", "CLOUDSDK_METRICS_ENVIRONMENT": "datacloud.jetski"},
+                )
+                if out.stdout.strip():
+                    return out.stdout.strip()
+            except Exception:  # noqa: BLE001
+                continue
+        raise RuntimeError("No valid Google Cloud credentials (ADC or gcloud token)")
 
 
 def token(force: bool = False) -> str:
@@ -54,8 +69,10 @@ def token(force: bool = False) -> str:
 
 
 def _call(body: dict, model: str, timeout: int, force_token: bool, loc: str = "global") -> dict:
-    req = urllib.request.Request(_url(model, loc), data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {token(force=force_token)}", "Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if not API_KEY:
+        headers["Authorization"] = f"Bearer {token(force=force_token)}"
+    req = urllib.request.Request(_url(model, loc), data=json.dumps(body).encode(), headers=headers)
     t0 = time.time()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         out = json.loads(r.read())

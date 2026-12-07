@@ -40,9 +40,10 @@ def resolve_geo_and_weather(
     lat: float | None = None,
     lon: float | None = None,
     site_id: str | None = None,
+    zone_id: str | None = None,
     source: str = "simulator_maps",
 ) -> dict[str, Any]:
-    """Resolves exact mine site from live GPS or Simulator selection and fetches live local weather."""
+    """Resolves exact mine site, indoor building/zone, mapped extinguisher bays & safe assembly point from GPS/site."""
     if lat is not None and lon is not None:
         nearest = min(MINE_SITES.values(), key=lambda s: _haversine_km(lat, lon, s["lat"], s["lon"]))
         dist_km = round(_haversine_km(lat, lon, nearest["lat"], nearest["lon"]), 2)
@@ -57,6 +58,22 @@ def resolve_geo_and_weather(
     else:
         base = MINE_SITES.get(site_id or _DEFAULT_SITE, MINE_SITES[_DEFAULT_SITE])
         resolved = {**base, "gps_source": "site_selection", "distance_to_site_km": 0.0}
+
+    zones = resolved.get("floor_zones") or []
+    if zone_id:
+        match_z = next((z for z in zones if z.get("zone_id") == zone_id), None)
+        if match_z:
+            resolved["zone_id"] = match_z["zone_id"]
+            resolved["building"] = match_z["label"]
+            resolved["nearest_assembly"] = match_z["assembly"]
+
+    stations = resolved.get("extinguisher_stations") or []
+    ext_brief = "; ".join(f"{s['type']} @ {s['location']}" for s in stations[:3])
+    resolved["facility_summary"] = (
+        f"Building/Zone: {resolved.get('building', resolved.get('name'))}. "
+        + (f"Nearby Extinguishers: {ext_brief}. " if ext_brief else "")
+        + f"Safe Assembly Area: {resolved.get('nearest_assembly', 'Site Assembly Point')}."
+    )
 
     weather = _fetch_live_weather(resolved["lat"], resolved["lon"])
     return {**resolved, "weather": weather}

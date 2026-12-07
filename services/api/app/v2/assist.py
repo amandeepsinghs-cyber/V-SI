@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/v2", tags=["assist"])
 
 ASSIST_MODEL = os.environ.get("VSI_ASSIST_MODEL", genai.ANALYZE_MODEL)
 TTS_MODEL = os.environ.get("VSI_TTS_MODEL", "gemini-3.8-flash-tts")  # served on the global endpoint (404 in asia-south1)
-TTS_VOICE = os.environ.get("VSI_TTS_VOICE", "Achernar")  # soft, calm (probe 2026-11-29: Achernar / Sulafat / Aoede OK)
+TTS_VOICE = os.environ.get("VSI_TTS_VOICE", "Aoede")  # soft, calm (probe 2026-11-29: Achernar / Sulafat / Aoede OK)
 INTRO_EN = "Hello, I am Vi, your Vedanta Intelligence Agent. Please tell me how I can help."
 
 ASSIST_SYSTEM = (
@@ -236,12 +236,14 @@ def synthesize(text: str, voice: str = "") -> bytes:
             "generationConfig": {"responseModalities": ["AUDIO"],
                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}},
                                                   **({"languageCode": lang_code} if lang_code else {})}}}
-    url = genai.URL.format(p=genai.PROJECT, m=TTS_MODEL)
+    url = genai._url(TTS_MODEL, "global")
     last: Exception | None = None
     for attempt in range(2):
         try:
-            r = urllib.request.Request(url, data=json.dumps(body).encode(),
-                                       headers={"Authorization": f"Bearer {genai.token(force=attempt > 0)}", "Content-Type": "application/json"})
+            headers = {"Content-Type": "application/json"}
+            if not genai.API_KEY:
+                headers["Authorization"] = f"Bearer {genai.token(force=attempt > 0)}"
+            r = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
             with urllib.request.urlopen(r, timeout=20) as resp:
                 out = json.loads(resp.read())
             part = next(p for p in out["candidates"][0]["content"]["parts"] if p.get("inlineData"))["inlineData"]
