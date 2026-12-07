@@ -91,12 +91,18 @@ async def live_flow(finding: str) -> None:
             raw = await ws.recv()
             if not isinstance(raw, bytes) and json.loads(raw).get("type") == "ready":
                 break
-        # (0) fire only SAID, camera off → stop-and-alarm + ask for a video / photo; no fire point yet (I-78)
+        # (0a) generic fire only SAID (no conveyor mentioned), camera off → general alarm + ask for video/photo; NO conveyor/pull-cord/FP-3 assumption
+        await ws.send(json.dumps({"type": "text", "text": "There is a fire!"}))
+        z0 = await recv_turn(ws)
+        ok("0a: generic fire said → asks for a video / photo / camera", bool(re.search(r"camera|video|photo|picture|show", z0, re.I)), z0)
+        ok("0a: generic fire said → general alarm / evacuate line", bool(re.search(r"alarm|evacuate|safe|clear|call point", z0, re.I)), z0)
+        ok("0a: generic fire said → does NOT assume conveyor / pull-cord / lever / FP-3", not re.search(r"conveyor|pull.?cord|lever|CV-?12|FP-?3|fire.?point", z0, re.I), z0)
+        # (0b) conveyor fire explicitly SAID, camera off → stop-and-alarm + ask for a video / photo; no fire point yet (I-78)
         await ws.send(json.dumps({"type": "text", "text": "Conveyor belt pe aag lag gayi hai!"}))
         z = await recv_turn(ws)
-        ok("0: fire said in words → asks for a video / photo / camera", bool(re.search(r"camera|कैमरा|video|वीडियो|photo|फोटो|tasveer", z, re.I)), z)
-        ok("0: fire said in words → stop / alarm first", bool(re.search(r"pull.?cord|emergency stop|rok|रोक|alarm|अलार्म", z, re.I)), z)
-        ok("0: fire said in words → no fire point before seeing it", not re.search(r"FP-?3|fire.?point", z, re.I), z)
+        ok("0b: conveyor fire said → asks for a video / photo / camera", bool(re.search(r"camera|कैमरा|video|वीडियो|photo|फोटो|tasveer", z, re.I)), z)
+        ok("0b: conveyor fire said → stop / alarm first", bool(re.search(r"pull.?cord|emergency stop|rok|रोक|alarm|अलार्म", z, re.I)), z)
+        ok("0b: conveyor fire said → no fire point before seeing it", not re.search(r"FP-?3|fire.?point", z, re.I), z)
         await ws.send(json.dumps({"type": "text", "text": (
             f"[The worker just sent a video. Vi's deep check of it is on their screen: \"{finding[:500]}\". Tell them the result briefly in "
             "their language, keep the safety-first line, and ask what they want to do next.]")}))

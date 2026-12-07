@@ -21,6 +21,7 @@ CASES = [
     ("Hinglish", "Yahan floor pe tel gir gaya hai, kya karun?"),
     ("Hindi", "यहाँ ज़मीन पर तेल फैला हुआ है, क्या करूँ?"),
     ("Odia", "ଏଠି ତଳେ ତେଲ ଝରୁଛି, କ'ଣ କରିବି?"),
+    ("English fire", "There is a fire!"),
 ]
 fails: list[str] = []
 
@@ -36,7 +37,8 @@ for lang, text in CASES:
     r = requests.post(f"{BASE}/api/interact", json={"session_id": sid, "message": text}, headers=H, timeout=120)
     reply = r.json().get("reply", "") if r.ok else f"HTTP {r.status_code}"
     ok(f"{lang}: asks for a photo / video / camera", bool(ASK_MEDIA.search(reply)), reply)
-    ok(f"{lang}: does not invent the place (no asset id it was not told)", "CV-12" not in reply and "tail pulley" not in reply.lower(), reply)
+    ok(f"{lang}: does not invent the place (no asset id it was not told)",
+       "CV-12" not in reply and "tail pulley" not in reply.lower() and not ("fire" in lang.lower() and re.search(r"conveyor|pull.?cord|lever|FP-?3", reply, re.I)), reply)
     ok(f"{lang}: does not claim to have seen it", not SEEN_CLAIM.search(reply), reply)
 
 print("RESULT", f"FAILED {len(fails)}: {', '.join(fails)}" if fails else "ALL PASS")

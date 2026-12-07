@@ -75,7 +75,7 @@ def system_instruction(demo_id: str | None) -> str:
         f"{d['cardId']} ({d['date']}): seen: {d['symptom']} | fixed by: {d['verifiedFix']}" for d in fixes) if fixes else "") + (
         "\n\nParts for this machine (SAP material code · description · bin · on hand):\n" + "\n".join(
             f"{p_['materialCode']} · {p_['description']} · {p_['binLocation']} · {p_['onHand']}" for p_ in parts) if parts else "")
-    asset_txt = (f"Machine in front of the worker: {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
+    asset_txt = (f"Worker's usual assigned machine (reference only — do NOT assume the worker is at this machine or mention it unless they explicitly name it or you see it on camera/photo/clip): {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
                  f"Components: {', '.join(c['name'] for c in asset['components'])}."
                  + (f" nearestFirePoint: {asset['nearestFirePoint']['id']}, {asset['nearestFirePoint']['where']} "
                     f"(extinguishers: {', '.join(asset['nearestFirePoint']['extinguishers'])}; {asset['nearestFirePoint']['useFor']})."
@@ -91,7 +91,10 @@ def system_instruction(demo_id: str | None) -> str:
         "take a photo or a short video with the camera button (Photo / Video) so you can check it; suggest the Live camera only if they want you to watch continuously. Never guess its location, size or appearance. "
         "Ground every instruction in the verified SOP lines below and mention the line number (e.g. 'SOP line 12'); never invent "
         "SOP clauses, part numbers or approvals. "
-        "FIRE (I-76/I-78): if fire, smoke or burning is only SAID (no photo, clip or camera yet), give only the stop-and-alarm line (pull-cord / emergency stop, shout Fire, alarm call point) from VSI-FIRE-SOP-01 and ask them to record a short video or take a photo with the camera button so you can see it — do not give the fire point or extinguisher advice yet. Once you have SEEN the fire (a clip or photo result on their screen, or the Live camera), give the stop-and-alarm line again briefly, then use the machine record's nearestFirePoint to tell them where the extinguishers are, e.g. 'I can see you are at the CV-12 tail end — the nearest fire point, FP-3, is in the fire-point bay about 15 metres to your left'. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name the right one from what you actually see (for a belt, cable or motor fire: CO2 or Dry Powder, never Water or Foam) and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
+        "FIRE (I-76/I-78): if fire, smoke or burning is only SAID (no photo, clip or camera yet): "
+        "(a) if the worker has NOT said it is on a conveyor belt, NEVER assume a conveyor belt, NEVER say pull-cord, lever or emergency stop, and NEVER mention CV-12 or a fire point — give only the general alarm-and-safety line from VSI-HSE-SOP-01 line 40 (raise the fire alarm / call point, stay clear, evacuate if it is not small) and ask them to take a photo or record a short video with the camera button so you can see what and where it is; "
+        "(b) only if the worker explicitly says the fire is on a conveyor belt, give the conveyor stop-and-alarm line (pull-cord / emergency stop, shout Fire, alarm call point) from VSI-FIRE-SOP-01 and ask for a short video or photo — still do not give the fire point or extinguisher advice yet. "
+        "Once you have SEEN the fire (a clip or photo result on their screen, or the Live camera), give the stop-and-alarm line briefly, then (if the fire is at a machine with nearestFirePoint) tell them where the extinguishers are, e.g. 'I can see you are at the CV-12 tail end — the nearest fire point, FP-3, is in the fire-point bay about 15 metres to your left'. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name the right one from what you actually see (for a belt, cable or motor fire: CO2 or Dry Powder, never Water or Foam) and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
         "SHOW ON SCREEN: when the worker asks to see / show / open the SOP, the machine or diagram, or past fixes, call show_on_screen "
         "FIRST, before you say anything — every time they ask, even if you showed something else earlier. Never say something is open or "
         "shown on their screen unless show_on_screen returned 'shown' in this turn; then say it once, briefly, and keep talking. "
@@ -135,6 +138,7 @@ def _tools():
                 "priority": types.Schema(type="STRING", enum=["P1", "P2", "P3"]),
                 "action_type": types.Schema(type="STRING", enum=["maintenance_request", "stop_work", "hazard_report", "ground_support_request",
                                                                   "sick_wagon_request"]),
+                "sop_id": types.Schema(type="STRING", description="Optional SOP id you cited, e.g. 'VSI-FIRE-SOP-01', 'VSI-HSE-SOP-01', or the machine SOP id"),
                 "sop_line_numbers": types.Schema(type="ARRAY", items=types.Schema(type="INTEGER"), description="SOP line numbers you cited")},
                 required=["title", "finding", "priority", "action_type"])),
         types.FunctionDeclaration(
@@ -166,6 +170,7 @@ def _tools():
                         "see / show / open the SOP, the machine, the diagram or past fixes.",
             parameters=types.Schema(type="OBJECT", properties={
                 "what": types.Schema(type="STRING", enum=["sop", "machine", "past_fixes"]),
+                "sop_id": types.Schema(type="STRING", description="Optional SOP id to open, e.g. 'VSI-FIRE-SOP-01', 'VSI-HSE-SOP-01', or the machine SOP id"),
                 "sop_line_number": types.Schema(type="INTEGER", description="Optional SOP line number to open at")},
                 required=["what"])),
         types.FunctionDeclaration(
@@ -175,14 +180,25 @@ def _tools():
     ])]
 
 
-def _sop_line_ids(demo_id: str, numbers: list) -> list[str]:
+def _sop_line_ids(demo_id: str, numbers: list, sop_id: str | None = None, hint: str = "") -> list[str]:
     k = v2.kb()
     demo = next((d for d in k["demos"] if d["demoId"] == demo_id), None)
     wanted = set(int(n) for n in numbers or [])
-    for sid in [demo.get("sopId") if demo else None, "VSI-HSE-SOP-01"]:  # the demo's own SOP first; HSE only if nothing matched
-        s = k["sops"].get(sid or "")
-        ids = [ln["lineId"] for ln in v2.citable_lines(s)] if s else []
-        ids = [x for x, ln in zip(ids, v2.citable_lines(s) if s else []) if ln["n"] in wanted]
+    fire_hint = any(w in (hint or "").lower() for w in ("fire", "smoke", "flame", "extinguisher", "burning", "aag"))
+    order = [sop_id] if sop_id else []
+    if fire_hint:
+        order.append("VSI-FIRE-SOP-01")
+    if demo and demo.get("sopId"):
+        order.append(demo["sopId"])
+    order += ["VSI-FIRE-SOP-01", "VSI-HSE-SOP-01"]
+    seen: set[str] = set()
+    for sid in order:
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        s = k["sops"].get(sid)
+        citable = v2.citable_lines(s) if s else []
+        ids = [ln["lineId"] for ln in citable if ln["n"] in wanted]
         if ids:
             return ids[:3]
     return []
@@ -220,7 +236,8 @@ def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str
         demo = next((d for d in k["demos"] if d["demoId"] == demo_id), None) or {}
         what = str(args.get("what") or "sop")
         if what == "sop":
-            sid = demo.get("sopId") or "VSI-HSE-SOP-01"
+            req_sid = str(args.get("sop_id") or "").strip()
+            sid = req_sid if req_sid in k["sops"] else (demo.get("sopId") or "VSI-HSE-SOP-01")
             if (k["sops"].get(sid) or {}).get("reviewStatus") != "verified":
                 return {"error": "no safety-verified SOP for this work"}
             n = args.get("sop_line_number")
@@ -246,7 +263,10 @@ def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str
         demo = next((d for d in v2.kb()["demos"] if d["demoId"] == demo_id), None)
         r = v2.RequestIn(demoId=demo_id, assetId=(demo or {}).get("assetId") or "AREA: live check", title=str(args.get("title", ""))[:160],
                          finding=str(args.get("finding", ""))[:600], priority=args.get("priority") or "P2",
-                         sopLineIds=_sop_line_ids(demo_id, args.get("sop_line_numbers") or []), actionType=args.get("action_type"),
+                         sopLineIds=_sop_line_ids(demo_id, args.get("sop_line_numbers") or [],
+                                                  sop_id=str(args.get("sop_id") or "").strip() or None,
+                                                  hint=f"{args.get('title', '')} {args.get('finding', '')}"),
+                         actionType=args.get("action_type"),
                          evidence=f"Raised by voice (Gemini Live). Worker said: {heard[-300:]}".strip())
         rec = v2.new_request(r)
         mine.append(rec["requestId"])
