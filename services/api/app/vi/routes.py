@@ -755,8 +755,10 @@ async def make_report(body: ReportBody, user: dict[str, Any] = Depends(get_curre
                 brain.v2.STORE.put_doc("drona", learn_id, {
                     "cardId": learn_id,
                     "assetId": rec.get("assetId") or "CV-12",
+                    "componentId": rec.get("componentId") or "",
                     "date": rep.get("generatedAt", "")[:10],
                     "symptom": rec.get("title") or "Field Incident",
+                    "rootCause": rec.get("finding") or "Incident reviewed & reported by Supervisor",
                     "verifiedFix": rec.get("correctiveAction") or rep.get("summary") or rec.get("finding") or "Incident resolved & reported.",
                     "reportId": rep["reportId"],
                 })
