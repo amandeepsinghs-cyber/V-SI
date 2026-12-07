@@ -101,6 +101,17 @@ def test_live_instruction_carries_past_fixes_and_parts() -> None:
     si = live.system_instruction("D1")
     assert "DRONA-RAM-CV-2026-031" in si and "search_knowledge" in si
     assert any(p["materialCode"] in si for p in v2.kb()["parts"].values())
+    assert "Machine in front of the worker:" not in si
+    assert "NEVER assume a conveyor belt" in si
+
+
+def test_live_fire_sop_resolution_and_show_on_screen() -> None:
+    from app.v2 import live
+    assert live._sop_line_ids("D1", [4, 5], sop_id="VSI-FIRE-SOP-01") == ["VSI-FIRE-SOP-01-L04", "VSI-FIRE-SOP-01-L05"]
+    assert live._sop_line_ids("D1", [4, 5], hint="Fire at tail pulley") == ["VSI-FIRE-SOP-01-L04", "VSI-FIRE-SOP-01-L05"]
+    assert live._sop_line_ids("D1", [40], sop_id="VSI-HSE-SOP-01") == ["VSI-HSE-SOP-01-L40"]
+    shown = live.handle_tool("show_on_screen", {"what": "sop", "sop_id": "VSI-FIRE-SOP-01", "sop_line_number": 12}, "D1", [], "")
+    assert shown["_show"] == {"what": "sop", "sopId": "VSI-FIRE-SOP-01", "n": 12}
 
 
 def test_guide_language_comes_from_the_workers_words(monkeypatch) -> None:

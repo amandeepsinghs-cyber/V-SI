@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vi · Vedanta Intelligence — Executive narrative</title>
-<link rel="stylesheet" href="css/vsi_deck.css?v=20261203d">
+<link rel="stylesheet" href="css/vsi_deck.css?v=20261204a">
 </head>
 <body>
 <div id="deck">
@@ -40,7 +40,7 @@
       <div class="ai-line"></div>
       <div class="chips3">
         <div class="card soft"><h3>Supports vernacular languages</h3><p>Understands and replies in Hindi, Marathi, Punjabi, Odia, Marwari, English and other Indian languages, by voice or text.</p></div>
-        <div class="card soft"><h3>Camera-first interface</h3><p>Point the phone at a machine: Vi recognises it and the part, with no typing or menus needed.</p></div>
+        <div class="card soft"><h3>Multimedia interface</h3><p>Share a live camera view, photo, video, voice note, or document: Vi recognises the machine, hazard, or invoice with no typing or menus needed.</p></div>
         <div class="card soft"><h3>Bridges the skill gap</h3><p>A day-1 worker gets the safety-verified SOP step and the last fix that worked; the supervisor approves the job.</p></div>
       </div>
       <div class="agenda">
@@ -117,7 +117,13 @@
     <section class="slide" id="s-solution" data-chapter="solution"
       data-notes="(1 min 30) This is Vi in the field, in six steps. The worker points the live camera at the machine, or sends a photo, a video clip, the machine's sound or a document. They speak in any language and hear the answer back in the same language in a calm, natural voice. Vi recognises the machine: asset, serial number, diagram, the SOP that governs it. It diagnoses against SOP lines that have passed an independent safety review, plus past fixes from Vedanta's DRONA experts, and shows the citation so anyone can click and check. Then it acts: 'shall I send this to the shift in-charge?' Yes, and the request is raised by voice. The supervisor approves live on their screen, the worker hears the approval, and the shift report is drafted with a prefilled email (nothing is sent automatically). Two honesty rules built in: only verified SOP lines can be cited, and demo clips are labelled as samples. And the same pipeline can take frames from existing CCTV, which is on the roadmap.">
       <p class="kicker ai">4 · The solution</p>
-      <h2>Vi in the field: from the machine to an approved job</h2>
+      <h2>How Vi works: from capturing the physical world to verified action</h2>
+      <div class="flow-phases" aria-label="Capture, Think, Reason, Act framework">
+        <div class="ph s2 cap">Capture <small>· Multimedia environment</small></div>
+        <div class="ph s1">Think</div>
+        <div class="ph s1">Reason</div>
+        <div class="ph s2">Act <small>· Human-in-the-loop</small></div>
+      </div>
       <div class="flow">
         <div class="st"><span class="num-tag">1</span><h3>Capture</h3><p>Point the live camera at the machine, or send a photo, a video clip, its sound or a document.</p></div>
         <div class="st"><span class="num-tag">2</span><h3>Ask in your language</h3><p>By voice or text; the reply comes back in the same language, in a natural voice.</p><div class="langs"><span>ਪੰਜਾਬੀ</span><span>हिन्दी</span><span>मराठी</span><span>ଓଡ଼ିଆ</span><span>Marwari</span><span>English</span></div></div>
@@ -127,9 +133,9 @@
         <div class="st"><span class="num-tag">6</span><h3>Approve &amp; report</h3><p>The supervisor approves on screen; the worker hears it; the shift report is drafted.</p></div>
       </div>
       <div class="grid g3" style="margin-top:18px;">
-        <div class="card soft"><h3>Grounded, not guessed</h3><p>Only SOP lines that passed an independent Gemini 4 Carbon safety review can be cited. Anything outside the SOPs is labelled as advisory.</p></div>
-        <div class="card soft"><h3>Honest evidence</h3><p>Demo clips and images are labelled AI samples; the live phone camera is the real evidence. Demo journeys run on labelled demo data.</p></div>
-        <div class="card soft"><h3>CCTV-ready <span class="pill grey" style="margin-left:6px;">Roadmap</span></h3><p>The same pipeline can take frames from cameras already installed on site, so checks can run without anyone holding a phone.</p></div>
+        <div class="card soft"><h3>Grounded, not guessed</h3><p>Every answer cites verified Vedanta SOP lines and DRONA past fixes with clickable proof; anything outside approved SOPs is clearly flagged as advisory.</p></div>
+        <div class="card soft"><h3>Compounding institutional memory</h3><p>Every verified fix a supervisor closes is captured back into Vedanta's knowledge base, so site know-how stays with Vedanta even when contract crews rotate.</p></div>
+        <div class="card soft"><h3>Scalable on existing infrastructure <span class="pill grey" style="margin-left:6px;">Roadmap</span></h3><p>Works on workers' phones today and plugs into existing site CCTV and fixed cameras next for continuous, hands-free monitoring with no rip-and-replace.</p></div>
       </div>
       <div class="src"><b>Built on:</b> feature.md, build.md (decisions D25–D28), gaps.md §4 “Already met”. Live voice, any-language input, multimedia capture and the shift report are on Cloud Run (see slide 10).</div>
     </section>

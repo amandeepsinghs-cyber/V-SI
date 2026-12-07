@@ -16,7 +16,7 @@ async function run(b, label, viewport, url) {
   const ctx = await b.newContext({ viewport, permissions: ['microphone', 'camera'], ...AUTH });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
   const sent = [];
-  p.on('websocket', (ws) => { if (/\/api\/v2\/live\/ws/.test(ws.url())) ws.on('framesent', (f) => { if (typeof f.payload === 'string') sent.push(f.payload.slice(0, 40)); }); });
+  p.on('websocket', (ws) => { if (/\/api\/v2\/live\/ws/.test(ws.url())) ws.on('framesent', (f) => { if (typeof f.payload === 'string') sent.push(f.payload.slice(0, 700)); }); });
   await p.goto(BASE + url);
   if (/view=web/.test(url)) await p.locator('button:has-text("Mill & conveyor operator"):has-text("Worker")').first().click();
   await p.waitForSelector('input[placeholder^="Ask Vi"]', { timeout: 20000 });
@@ -41,8 +41,12 @@ async function run(b, label, viewport, url) {
   ok(`${label}: worker's words shown as text`, you.replace(/^\S+\s*/, '').trim().length > 2, you.replace(/\n/g, ' '));
   ok(`${label}: Vi's words shown as text`, vi.replace(/^Vi\s*/, '').trim().length > 2, vi.replace(/\n/g, ' '));
   await p.screenshot({ path: SHOTS + `live_mode_${label}_0_voice.png` });
-  // the camera button in Live mode turns it on
-  await p.click('.vi-live-cam');
+  // I-74: the camera button offers Photo · Video · Upload · Live camera (a photo first; Live camera only on purpose)
+  await p.click('.vi-live-cam'); await p.waitForTimeout(300);
+  const picks = await p.evaluate(() => ['photo', 'video', 'upload', 'live'].map((k) => !!document.querySelector(`.vi-live-pick-${k}`)));
+  ok(`${label}: camera button offers Photo, Video, Upload and Live camera`, picks.every(Boolean), JSON.stringify(picks));
+  ok(`${label}: the camera does not turn on by itself`, (await mode.getAttribute('data-camera')) === 'off');
+  await p.click('.vi-live-pick-live');
   await p.waitForFunction(() => { const v = document.querySelector('.vi-live-preview'); return v && v.videoWidth > 0; }, null, { timeout: 15000 }).catch(() => {});
   ok(`${label}: camera preview shows video`, await p.evaluate(() => (document.querySelector('.vi-live-preview') || {}).videoWidth > 0));
   await p.waitForTimeout(4500);
@@ -67,6 +71,28 @@ async function run(b, label, viewport, url) {
   ok(`${label}: no frames while the camera is off`, n2 === n1, `${n1} → ${n2}`);
   ok(`${label}: light screen with the camera off (no video element)`, (await p.locator('.vi-live-preview').count()) === 0 && (await mode.getAttribute('data-camera')) === 'off');
   await p.screenshot({ path: SHOTS + `live_mode_${label}_2_nocamera.png` });
+  // I-74: "Take a photo" from Live mode opens the normal photo camera; Live keeps running in the background
+  await p.click('.vi-live-cam'); await p.waitForTimeout(300);
+  await p.click('.vi-live-pick-photo');
+  await p.waitForSelector('.vi-cam-shutter', { timeout: 10000 }).catch(() => {});
+  ok(`${label}: Take a photo opens the photo camera (shutter shown)`, (await p.locator('.vi-cam-shutter').count()) === 1);
+  ok(`${label}: Live keeps running while the photo is taken (pill shown)`, (await mode.count()) === 0 && (await p.locator('.vi-live-pill').count()) === 1);
+  await p.screenshot({ path: SHOTS + `live_mode_${label}_3_photo_from_live.png` });
+  if (label === 'phone') {
+    // send the photo: Vi checks it, and Live is told the result so the conversation carries on
+    const camReady = await p.waitForFunction(() => { const v = document.querySelector('.vi-viewfinder'); const b = document.querySelector('.vi-cam-shutter'); return v && v.videoWidth > 0 && b && !b.disabled; }, null, { timeout: 15000 }).then(() => true).catch(() => false);
+    ok(`${label}: photo camera ready while Live is running`, camReady);
+    await p.click('.vi-cam-shutter'); await p.waitForSelector('img.vi-draft', { timeout: 8000 }).catch(() => {});
+    ok(`${label}: photo taken (preview with Send)`, (await p.locator('.vi-cam-send').count()) === 1);
+    await p.click('.vi-cam-send', { timeout: 10000 });
+    const t0 = Date.now(); while (Date.now() - t0 < 120000 && !sent.some((x) => x.includes('[The worker just'))) await p.waitForTimeout(1000);
+    const note = sent.find((x) => x.includes('[The worker just')) || '';
+    const answers = await p.evaluate(() => [...document.querySelectorAll('[class*="vi-msg"], .vi-answer, .vi-bubble')].map((e) => e.innerText).join(' '));
+    ok(`${label}: after the photo is checked, Live is told the photo's result`, /sent a photo/.test(note) && note.length > 80, `${Math.round((Date.now() - t0) / 1000)}s · ${note.slice(23, 200)}`);
+  } else {
+    await p.click('.vi-cam-close'); await p.waitForTimeout(500);
+  }
+  await p.click('.vi-live-pill'); await p.waitForTimeout(600);
   // minimise → Live still on → pill reopens
   await p.click('.vi-live-min'); await p.waitForTimeout(600);
   ok(`${label}: Chat minimises Live mode`, (await mode.count()) === 0);

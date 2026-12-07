@@ -345,6 +345,12 @@ def _context(demo_id: str | None, compact: bool | None = None) -> tuple[str, lis
         for ln in _sop_lines_for(hse, compact, nogo_only=compact and not open_scene):
             ctx["sopLines"].append(f"{ln['lineId']}: {ln['text']}")
             line_ids.append(ln["lineId"])
+    fire = k["sops"].get("VSI-FIRE-SOP-01")  # I-76: fire first response, always available (cited only when safety-verified)
+    if fire:
+        for ln in citable_lines(fire):
+            if ln.get("kind") != "heading":
+                ctx["sopLines"].append(f"{ln['lineId']}: {ln['text']}")
+                line_ids.append(ln["lineId"])
     for aid in ids:
         a = k["assets"][aid]
         if compact and open_scene:  # open scene: just enough to recognise a known machine
@@ -352,7 +358,8 @@ def _context(demo_id: str | None, compact: bool | None = None) -> tuple[str, lis
             continue
         comps = [{"id": c["id"], "name": c["name"]} for c in a["components"]] if compact else a.get("components")
         ctx["candidateAssets"].append({**{x: a.get(x) for x in ("assetId", "name", "assetClass", "zone")}, "components": comps,
-                                       **({} if compact else {"serialNumber": a.get("serialNumber")}), "geotech": a.get("geotech")})
+                                       **({} if compact else {"serialNumber": a.get("serialNumber")}), "geotech": a.get("geotech"),
+                                       **({"nearestFirePoint": a["nearestFirePoint"]} if a.get("nearestFirePoint") else {})})
         sop_id = next((d["sopId"] for d in k["demos"] if d.get("assetId") == aid), None)
         if demo_id == "OPEN" or not demo_id:
             sop_id = None  # keep the open-scene prompt focused; asset SOPs only when the asset demo is active

@@ -3,7 +3,7 @@
 // Vi watches continuously (one small frame a second goes to Live; Vi is told when the camera goes on or off, P2).
 // Light screen when the camera is off (CR1); only the camera viewfinder is dark.
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, MessageSquare, PhoneOff, SwitchCamera } from 'lucide-react';
+import { Camera, CameraOff, Image as ImageIcon, MessageSquare, PhoneOff, Radio, SwitchCamera, Video } from 'lucide-react';
 import { cameraBus } from '../platform/media';
 
 export const LiveMode: React.FC<{
@@ -16,7 +16,10 @@ export const LiveMode: React.FC<{
   /** I-49: the current exchange as text — what the worker said and what Vi says */
   turn?: { user: string; model: string };
   firstName?: string;
-}> = ({ caption, speaking, onEnd, onMinimise, cameraRequest = 0, turn = { user: '', model: '' }, firstName = 'You' }) => {
+  /** I-74: the camera button offers Photo · Video · Upload · Live camera; photo / video / upload leave Live mode for the normal capture (Live keeps running). */
+  onCapture?: (kind: 'photo' | 'video' | 'upload') => void;
+}> = ({ caption, speaking, onEnd, onMinimise, cameraRequest = 0, turn = { user: '', model: '' }, firstName = 'You', onCapture }) => {
+  const [pickOpen, setPickOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -120,9 +123,29 @@ export const LiveMode: React.FC<{
         )}
       </div>
 
+      {/* I-74: what the camera button offers when the camera is off — a photo first, Live camera only when the worker wants it */}
+      {pickOpen && !cameraOn && (
+        <div className="vi-live-pick relative z-20 mx-6 mb-3 grid grid-cols-2 gap-2 rounded-2xl bg-white/95 p-3 shadow-lg border border-[#dbe7f3]">
+          {([
+            ['photo', 'Take a photo', Camera, 'bg-[#e8f0fe] text-[#1a73e8]'],
+            ['video', 'Record a clip', Video, 'bg-[#fce8e6] text-[#d93025]'],
+            ['upload', 'Upload', ImageIcon, 'bg-[#e6f4ea] text-[#188038]'],
+          ] as const).map(([k, label, Icon, tone]) => (
+            <button key={k} onClick={() => { setPickOpen(false); onCapture?.(k); }}
+              className={`vi-live-pick-${k} py-2.5 rounded-xl ${tone} text-[12px] font-bold flex flex-col items-center gap-1 cursor-pointer`}>
+              <Icon className="w-5 h-5" /> {label}
+            </button>
+          ))}
+          <button onClick={() => { setPickOpen(false); setCameraOn(true); }}
+            className="vi-live-pick-live py-2.5 rounded-xl bg-[#f3e8fd] text-[#8430ce] text-[12px] font-bold flex flex-col items-center gap-1 cursor-pointer">
+            <Radio className="w-5 h-5" /> Live camera
+          </button>
+        </div>
+      )}
+
       {/* controls */}
       <div className="relative z-10 px-6 pb-6 flex items-center justify-center gap-4">
-        <button onClick={() => setCameraOn((v) => !v)} title={cameraOn ? 'Turn camera off' : 'Turn camera on'}
+        <button onClick={() => { if (cameraOn) setCameraOn(false); else if (onCapture) setPickOpen((v) => !v); else setCameraOn(true); }} title={cameraOn ? 'Turn camera off' : 'Camera: photo, video, upload or live'}
           className={`vi-live-cam ${btn} ${cameraOn ? 'bg-white text-[#0b2545]' : 'bg-[#e8f0fe] text-[#1a56db]'}`}>
           {cameraOn ? <CameraOff className="w-5 h-5" /> : <Camera className="w-5 h-5" />}
         </button>

@@ -81,6 +81,10 @@ export async function startLive(opts: {
     alert?: any;
     camera_cta?: { mode: string; hazard_id?: string; prompt: string };
   }) => void;
+  /** I-77: the conversation so far (text, photos, findings) — Live continues it instead of starting over. */
+  context?: string;
+  /** I-77: greet only when the conversation is new. */
+  greet?: boolean;
 }): Promise<LiveHandle> {
   const code = ''; // no access code in the Vi front end (Google sign-in only)
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -90,7 +94,7 @@ export async function startLive(opts: {
     (opts.userName ? `&userName=${encodeURIComponent(opts.userName)}` : '') +
     (opts.siteId ? `&siteId=${encodeURIComponent(opts.siteId)}` : '') +
     (resume ? `&resume=${encodeURIComponent(resume)}` : '') +
-    (reconnect || opts.skipGreeting ? '&greet=0' : '');
+    (reconnect || opts.skipGreeting || opts.greet === false ? '&greet=0' : '');
   let ws = new WebSocket(url());
   ws.binaryType = 'arraybuffer';
   let resumeHandle: string | null = null; // P1: the server's session-resumption handle (sent as it changes)
@@ -187,6 +191,7 @@ export async function startLive(opts: {
       ready = true;
       reconnects = 0;
       window.clearTimeout(connectTimer);
+      if (!wasReady && !m.resumed && opts.context) ws.send(JSON.stringify({ type: 'context', text: opts.context }));
       queue.splice(0).forEach((payload) => ws.send(payload));
       opts.onState('live', wasReady || m.resumed ? 'resumed' : `${m.connectMs} ms`);
     }

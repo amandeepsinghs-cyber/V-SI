@@ -472,6 +472,21 @@ export const MobileApp: React.FC<Props> = ({
       onToggleMic(); // start Live; the camera turns on as soon as Live connects
     }
   };
+  // I-74: when a photo / clip / file is checked via deep check while Live is running, Vi (Live) is told the result so the conversation carries on
+  const liveNoteRef = useRef<{ kind: string; from: number } | null>(null);
+  useEffect(() => {
+    const note = liveNoteRef.current;
+    if (!note || !micActive || !liveSay) return;
+    const rest = messages.slice(note.from);
+    const iMedia = rest.findIndex((m) => m.sender === 'user' && (m.metadata?.media_url || m.metadata?.photo_url));
+    if (iMedia < 0) return;
+    const answer = rest.slice(iMedia + 1).find((m) => m.sender === 'assistant');
+    if (!answer) return;
+    liveNoteRef.current = null;
+    const kind = note.kind;
+    const finding = (answer.text || '').replace(/\s+/g, ' ').slice(0, 600);
+    liveSay(`[The worker just sent a ${kind === 'image' ? 'photo' : kind}. Vi's deep check of it is on their screen: "${finding}". Tell them the result briefly in their language, keep the safety-first line, and ask what they want to do next.]`);
+  }, [messages, micActive, liveSay]);
   const inJourney =
     visibleMessages.length > 0 ||
     uploadedPreview !== null ||
@@ -968,6 +983,7 @@ export const MobileApp: React.FC<Props> = ({
     setSendingKind(kind);
     setSending(true);
     try {
+      if (micActive) liveNoteRef.current = { kind, from: messages.length }; // I-74: a capture sent while Live is on → tell Live the result
       await onUploadMedia(file, question, ctrl.signal, audioBlob);
       setInputText('');
     } catch (err: any) {
@@ -1328,7 +1344,7 @@ export const MobileApp: React.FC<Props> = ({
           className={`w-10 h-10 rounded-full bg-white/90 backdrop-blur border border-[#e2e8f0] flex items-center justify-center text-[#0f172a] shadow-2xs hover:border-[#4285f4] transition cursor-pointer shrink-0 ${
             inJourney || drawerView !== 'none' ? 'opacity-100' : 'opacity-40'
           }`}
-          title="New Voice Chat"
+          title="New conversation (this one is kept in All Conversations)"
         >
           <Plus className="w-4 h-4" />
         </button>
@@ -1456,6 +1472,7 @@ export const MobileApp: React.FC<Props> = ({
           cameraRequest={liveCameraRequest}
           turn={liveTurn}
           firstName={user?.full_name.split(' ')[0] || 'You'}
+          onCapture={(k) => { setLiveModeOpen(false); if (k === 'upload') galleryInputRef.current?.click(); else setCameraMode(k); }}
         />
       )}
       {liveConnected && !liveModeOpen && (

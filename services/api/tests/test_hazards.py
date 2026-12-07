@@ -355,7 +355,11 @@ def test_supervisor_approve_publishes_stakeholder_report_and_continuous_learning
         json={"decision": "approve", "note": "Verified extinguishment & LOTO log."},
     )
     assert dec.status_code == 200
-    dec_tk = dec.json()["ticket"]
+    # Approve persists immediately (<100ms); Open Report endpoint ensures report & continuous learning are ready
+    rep_post = client.post("/api/reports/new", headers={"X-Vi-Persona": "APPROVER"}, json={"type": "incident", "ticket_id": tid})
+    assert rep_post.status_code == 200
+    listed_after = client.get("/api/tickets", headers={"X-Vi-Persona": "APPROVER"}).json()["tickets"]
+    dec_tk = next(t for t in listed_after if t["ticket_id"] == tid)
     assert dec_tk["report_id"]
     assert dec_tk["report_html_url"].endswith(".html")
     assert dec_tk["continuous_learning_id"].startswith("LEARN-")
@@ -499,7 +503,9 @@ def test_molten_metal_immediate_auto_dispatch_and_extensive_html_report() -> Non
         },
     )
     assert dec2.status_code == 200
-    rep_url = dec2.json()["ticket"]["report_html_url"]
+    rep2_post = client.post("/api/reports/new", headers={"X-Vi-Persona": "APPROVER"}, json={"type": "incident", "ticket_id": conf_tid})
+    assert rep2_post.status_code == 200
+    rep_url = rep2_post.json()["url"]
     assert rep_url.endswith(".html")
     rep = client.get(rep_url)
     assert rep.status_code == 200

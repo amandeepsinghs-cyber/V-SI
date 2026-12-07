@@ -32,7 +32,7 @@ router = APIRouter(prefix="/api/v2/live", tags=["live"])
 LIVE_MODEL = os.environ.get("VSI_LIVE_MODEL", "gemini-3.8-live")
 LIVE_REGION = os.environ.get("VSI_LIVE_REGION", "asia-south1")
 MAX_S = int(os.environ.get("VSI_LIVE_MAX_S", "300"))
-VOICE = os.environ.get("VSI_LIVE_VOICE", "Aoede")  # same as Sagar Drishti (I-72); empty = model default
+VOICE = os.environ.get("VSI_LIVE_VOICE", "Aoede")  # I-72: same voice as Sagar Drishti; empty = model default
 LIVE_LANG_CODE = os.environ.get("VSI_LIVE_LANG_CODE", "en-IN")  # I-45 Indian English accent; "" = model default
 
 
@@ -79,8 +79,11 @@ def system_instruction(demo_id: str | None) -> str:
         f"{d['cardId']} ({d['date']}): seen: {d['symptom']} | fixed by: {d['verifiedFix']}" for d in fixes) if fixes else "") + (
         "\n\nParts for this machine (SAP material code · description · bin · on hand):\n" + "\n".join(
             f"{p_['materialCode']} · {p_['description']} · {p_['binLocation']} · {p_['onHand']}" for p_ in parts) if parts else "")
-    asset_txt = (f"Machine in front of the worker: {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
-                 f"Components: {', '.join(c['name'] for c in asset['components'])}.") if asset else "The worker may point the camera at anything on site."
+    asset_txt = (f"Worker's usual assigned machine (reference only — do NOT assume the worker is at this machine or mention it unless they explicitly name it or you see it on camera/photo/clip): {asset['name']} ({asset['assetClass']}), serial {asset['serialNumber']}, at {asset['zone']}. "
+                 f"Components: {', '.join(c['name'] for c in asset['components'])}."
+                 + (f" nearestFirePoint: {asset['nearestFirePoint']['id']}, {asset['nearestFirePoint']['where']} "
+                    f"(extinguishers: {', '.join(asset['nearestFirePoint']['extinguishers'])}; {asset['nearestFirePoint']['useFor']})."
+                    if asset.get('nearestFirePoint') else "")) if asset else "The worker may point the camera at anything on site."
     try:
         from app.vi.personas import SITES
 
@@ -92,13 +95,13 @@ def system_instruction(demo_id: str | None) -> str:
     except Exception:  # noqa: BLE001
         gps_txt = ""
     return (
-        "You are Vi (pronounced 'vee'), the Vedanta Intelligence Agent: a calm, warm, soothing live voice safety and maintenance copilot for Hindustan Zinc / Vedanta field workers. "
-        "Your name is ALWAYS 'Vi' — never say or invent any other name. "
+        "You are Vi (pronounced 'vee'), the Vedanta Intelligence agent: a calm, warm, soothing live voice safety and maintenance copilot for Hindustan Zinc / Vedanta field workers. "
+        "NAME (I-75): your name is ALWAYS 'Vi' (one short syllable 'vee', never Veda, Vida, or any other name). "
         "LANGUAGE RULE: always answer in the language and script style the worker just used — Hinglish (Hindi words in Latin script) gets a Hinglish answer, Hindi gets Hindi, Punjabi gets Punjabi, Odia gets Odia, Marwari/Mewari get the same dialect (or simple Hindi), English gets English; you understand every Indian language and dialect; never switch to English unless they do. "
         "Use at most two short sentences per turn, calm and clear, then stop and wait for the worker. Listen to what they actually asked and never repeat a question. "
         "You may see camera frames or uploaded photos/videos: describe only what is actually visible. "
         "HAZARD FLOW (Fire / Oil Spill / Molten Metal): "
-        "(1) If reported in words with no photo/video/camera yet, do NOT call any tool and do NOT raise a ticket — give one safety line and ask them to open the live camera or upload a photo/video so you can see it, then wait. "
+        "(1) If reported in words with no photo/video/camera yet, do NOT call any tool and do NOT raise a ticket — NEVER assume a conveyor belt or pull-cord unless they explicitly said so; give one general safety line and ask them to open the live camera or upload a photo/video so you can see it, then wait. "
         "(2) Once you see a photo/video/camera frame of a hazard, call create_request ONCE with the observed severity (this also alerts the supervisor). "
         "For a SMALL localized fire (like a small coal/belt ember or motor flame), tell them calmly you updated the supervisor and since it is small and controllable, to use a fire extinguisher if nearby. "
         "For a SMALL contained oil spill, tell them calmly you updated the supervisor and to use an oil spill kit if nearby. "
@@ -141,6 +144,7 @@ def _tools():
                 "priority": types.Schema(type="STRING", enum=["P1", "P2", "P3"]),
                 "action_type": types.Schema(type="STRING", enum=["maintenance_request", "stop_work", "hazard_report", "ground_support_request",
                                                                   "sick_wagon_request"]),
+                "sop_id": types.Schema(type="STRING", description="Optional SOP id you cited, e.g. 'VSI-FIRE-SOP-01', 'VSI-HSE-SOP-01', or the machine SOP id"),
                 "sop_line_numbers": types.Schema(type="ARRAY", items=types.Schema(type="INTEGER"), description="SOP line numbers you cited")},
                 required=["title", "finding", "priority", "action_type"])),
         types.FunctionDeclaration(
@@ -172,6 +176,7 @@ def _tools():
                         "see / show / open the SOP, the machine, the diagram or past fixes.",
             parameters=types.Schema(type="OBJECT", properties={
                 "what": types.Schema(type="STRING", enum=["sop", "machine", "past_fixes"]),
+                "sop_id": types.Schema(type="STRING", description="Optional SOP id to open, e.g. 'VSI-FIRE-SOP-01', 'VSI-HSE-SOP-01', or the machine SOP id"),
                 "sop_line_number": types.Schema(type="INTEGER", description="Optional SOP line number to open at")},
                 required=["what"])),
         types.FunctionDeclaration(
@@ -211,14 +216,25 @@ def _tools():
     ])]
 
 
-def _sop_line_ids(demo_id: str, numbers: list) -> list[str]:
+def _sop_line_ids(demo_id: str, numbers: list, sop_id: str | None = None, hint: str = "") -> list[str]:
     k = v2.kb()
     demo = next((d for d in k["demos"] if d["demoId"] == demo_id), None)
     wanted = set(int(n) for n in numbers or [])
-    for sid in [demo.get("sopId") if demo else None, "VSI-HSE-SOP-01"]:  # the demo's own SOP first; HSE only if nothing matched
-        s = k["sops"].get(sid or "")
-        ids = [ln["lineId"] for ln in v2.citable_lines(s)] if s else []
-        ids = [x for x, ln in zip(ids, v2.citable_lines(s) if s else []) if ln["n"] in wanted]
+    fire_hint = any(w in (hint or "").lower() for w in ("fire", "smoke", "flame", "extinguisher", "burning", "aag"))
+    order = [sop_id] if sop_id else []
+    if fire_hint:
+        order.append("VSI-FIRE-SOP-01")
+    if demo and demo.get("sopId"):
+        order.append(demo["sopId"])
+    order += ["VSI-FIRE-SOP-01", "VSI-HSE-SOP-01"]
+    seen: set[str] = set()
+    for sid in order:
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        s = k["sops"].get(sid)
+        citable = v2.citable_lines(s) if s else []
+        ids = [ln["lineId"] for ln in citable if ln["n"] in wanted]
         if ids:
             return ids[:3]
     return []
@@ -412,7 +428,8 @@ def handle_tool(
         demo = next((d for d in k["demos"] if d["demoId"] == demo_id), None) or {}
         what = str(args.get("what") or "sop")
         if what == "sop":
-            sid = demo.get("sopId") or "VSI-HSE-SOP-01"
+            req_sid = str(args.get("sop_id") or "").strip()
+            sid = req_sid if req_sid in k["sops"] else (demo.get("sopId") or "VSI-HSE-SOP-01")
             if (k["sops"].get(sid) or {}).get("reviewStatus") != "verified":
                 return {"error": "no safety-verified SOP for this work"}
             n = args.get("sop_line_number")
@@ -438,7 +455,10 @@ def handle_tool(
         completed = list(uctx.get("completed_steps") or [])
         r = v2.RequestIn(demoId=demo_id, assetId=(demo or {}).get("assetId") or "AREA: live check", title=str(args.get("title", ""))[:160],
                          finding=str(args.get("finding", ""))[:600], priority=args.get("priority") or "P2",
-                         sopLineIds=_sop_line_ids(demo_id, args.get("sop_line_numbers") or []), actionType=args.get("action_type"),
+                         sopLineIds=_sop_line_ids(demo_id, args.get("sop_line_numbers") or [],
+                                                  sop_id=str(args.get("sop_id") or "").strip() or None,
+                                                  hint=f"{args.get('title', '')} {args.get('finding', '')}"),
+                         actionType=args.get("action_type"),
                          evidence=photos[0] if photos else f"Raised by voice (Gemini Live). Worker said: {heard[-300:]}".strip(),
                          requestedBy=uctx.get("user_name") or "Ramesh · Conveyor Operator")
         rec = v2.new_request(r)
@@ -733,10 +753,10 @@ async def live_ws(ws: WebSocket) -> None:
                                 turns=types.Content(role="user", parts=[types.Part(text=prompt_txt)]),
                                 turn_complete=True,
                             )
-                    elif m.get("type") == "context" and m.get("text"):
-                        # Resume existing chat history seamlessly inside the same Live session without resetting conversation
+                    elif m.get("type") == "context" and m.get("text"):  # I-77: the chat so far, so Live continues the same conversation
                         await session.send_client_content(
-                            turns=types.Content(role="user", parts=[types.Part(text=str(m["text"]))]),
+                            turns=types.Content(role="user", parts=[types.Part(text=(
+                                "[Conversation so far in this chat — continue it naturally, do not greet again or repeat it back]\n" + str(m["text"])[:6000]))]),
                             turn_complete=False,
                         )
                     elif m.get("type") == "text" and m.get("text"):
@@ -929,7 +949,7 @@ async def live_ws(ws: WebSocket) -> None:
                         if not resume_handle and ws.query_params.get("greet", "1") != "0":  # D28: Vi introduces itself once
                             await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
                                 "[session start] Greet the worker now in one or two short, warm sentences: \"Hello, I am Vi, your Vedanta Intelligence "
-                                "Agent. Please tell me how I can help.\" Say it in a warm Indian English accent. Do not add anything about languages. Then wait for them."))]),
+                                "agent. Please tell me how I can help.\" Say the name Vi as one syllable, 'vee' — never Veda. Say it in a warm Indian English accent. Do not add anything about languages. Then wait for them."))]),
                                 turn_complete=True)
                     else:
                         await ws.send_text(json.dumps({"type": "status", "status": "resumed"}))
