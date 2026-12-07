@@ -25,23 +25,64 @@ export interface TicketRecord {
   reporter_name: string;
   site_id: string;
   asset_id: string;
+  priority?: string;
   severity: string;
   status: string;
   title: string;
   summary: string;
   sop_reference: string;
   photo_url?: string;
+  attachments?: string[];
+  completed_steps?: string[];
+  queue_name?: string;
+  report_id?: string;
   report_html_url: string;
+  continuous_learning_id?: string;
   email_dispatched_to: string;
   created_at: string;
   raw_status?: string;
   approver?: string;
   decided_by?: string;
+  acknowledged_by?: string;
+  acknowledged_at?: string;
   next?: string;
   done_label?: string;
+  corrective_action?: string;
+  can_handle_locally?: boolean;
+  hazard_id?: string;
+  geo?: any;
   closure?: { fix: string; minutes?: number | null; dronaId?: string } | null;
   demo_id?: string | null;
   timeline?: { at: string; status: string; by?: string; note?: string }[];
+}
+
+export interface SafetyChecklist {
+  hazard_id: string;
+  sop_id?: string;
+  is_hazard?: boolean;
+  stage: 'assess' | 'equipment' | 'operate' | 'complete';
+  title: string;
+  steps: string[];
+  checked_indices: number[];
+  next_step_index?: number | null;
+}
+
+export interface CameraActionPrompt {
+  mode: string;
+  hazard_id?: string;
+  prompt: string;
+}
+
+export interface EarlyManagerAlert {
+  alert_id: string;
+  hazard_id: string;
+  title: string;
+  summary: string;
+  severity: string;
+  reporter_name: string;
+  site_id: string;
+  photo_url?: string;
+  created_at: string;
 }
 
 export interface SchematicPart {
@@ -158,6 +199,113 @@ export interface AndroidNotification {
   body: string;
 }
 
+export interface HazardTicketTemplate {
+  title: string;
+  finding: string;
+  priority: 'P1' | 'P2' | 'P3';
+  action_type: string;
+  approver: string;
+}
+
+export interface HazardBranch {
+  mode: 'minor_kit' | 'major_abrupt';
+  label: string;
+  badge: string;
+  summary: string;
+  can_handle_locally: boolean;
+  evacuation_distance: string;
+  steps: string[];
+  cta_label: string;
+  ticket: HazardTicketTemplate;
+}
+
+export interface HazardCard {
+  hazard_id:
+    | 'ppe_safety_gear'
+    | 'caustic_acid_spill'
+    | 'molten_metal_spill'
+    | 'pit_ramp_flooding'
+    | 'oil_spill'
+    | 'fire_extinguisher'
+    | 'loto_isolation'
+    | 'gas_leak'
+    | 'working_at_height'
+    | 'jaw_crusher_ops'
+    | 'overhead_jib_crane'
+    | 'hydraulic_torque_wrench';
+  title: string;
+  short_title: string;
+  subtitle: string;
+  category: string;
+  sop_id: string;
+  scene_3d_key:
+    | 'ppe_safety_gear'
+    | 'caustic_acid_spill'
+    | 'molten_metal_spill'
+    | 'pit_ramp_flooding'
+    | 'oil_spill'
+    | 'fire_extinguisher'
+    | 'loto_panel'
+    | 'gas_leak'
+    | 'working_at_height'
+    | 'jaw_crusher'
+    | 'overhead_jib_crane'
+    | 'hydraulic_torque_wrench';
+  video_url: string;
+  poster_url: string;
+  blueprint_url: string;
+  kit_photo_url?: string;
+  youtube_id?: string;
+  training_module_code?: string;
+  training_title?: string;
+  training_duration?: string;
+  accent_color: string;
+  kit_name: string;
+  kit_location: string;
+  kit_items: { name: string; purpose: string }[];
+  severity: 'minor_kit' | 'major_abrupt';
+  minor_kit: HazardBranch;
+  major_abrupt: HazardBranch;
+  active_branch: HazardBranch;
+  initial_view?: '3d' | 'blueprint' | 'video' | 'kit';
+  verified_sop_lines?: { lineId: string; n: number; kind: string; text: string }[];
+  story?: {
+    persona_hint: string;
+    scenario_blurb: string;
+    prompt_minor: string;
+    prompt_major: string;
+  };
+}
+
+export interface HazardWindow {
+  windowId: string;
+  windowNumber: number;
+  openedAt: string;
+  card: HazardCard;
+  severity: 'minor_kit' | 'major_abrupt';
+  activeView: '3d' | 'blueprint' | 'video' | 'kit';
+  minimized: boolean;
+}
+
+export interface ExtinguisherStation {
+  id: string;
+  type: string;
+  band: string;
+  location: string;
+  safe_for: string;
+  prohibited_for?: string;
+}
+
+export interface FloorZone {
+  zone_id: string;
+  label?: string;
+  building?: string;
+  assembly?: string;
+  nearest_assembly?: string;
+  extinguishers?: string[];
+  critical_hazards?: string[];
+}
+
 export interface MineSite {
   site_id: string;
   name: string;
@@ -165,8 +313,13 @@ export interface MineSite {
   state: string;
   lat: number;
   lon: number;
+  building?: string;
+  zone_id?: string;
   nearest_assembly: string;
   maps_url: string;
+  extinguisher_stations?: ExtinguisherStation[];
+  floor_zones?: FloorZone[];
+  facility_summary?: string;
 }
 
 export interface GeoContext extends MineSite {

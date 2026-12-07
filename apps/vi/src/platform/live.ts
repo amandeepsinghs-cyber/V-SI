@@ -1,5 +1,4 @@
 /** Gemini 3.8 Live client: mic (PCM16 16 kHz) + camera frames (1 fps) up, model audio (PCM16 24 kHz) + transcripts down. */
-import { createEchoGate } from './echoGate';
 
 const WORKLET = `
 class Pcm16 extends AudioWorkletProcessor {
@@ -25,12 +24,22 @@ export interface LiveHandle {
   stop: () => void;
   /** Send a typed message (or a [system update] context line) into the live conversation; queued until the session is ready. */
   sendText: (text: string) => void;
-  /** Mute the mic stream to Live (e.g. while the worker records a clip). */
+  /** Inject an uploaded photo directly into Gemini 3.8 Live for instant sub-second voice + vision conversation. */
+  sendImage: (base64Jpeg: string, caption?: string, mediaUrl?: string, respond?: boolean) => void;
+  /** Seed resumed chat history into the Live session without forcing a reply. */
+  sendContext: (text: string) => void;
+  /** Pause/resume listening in the SAME live conversation (zero reconnect latency). */
   muteMic: (muted: boolean) => void;
+  isMuted: () => boolean;
 }
 
 export async function startLive(opts: {
   demoId: string;
+  userId?: string;
+  userName?: string;
+  siteId?: string;
+  /** Skip the initial "Hello I am Vi..." greeting when resuming an existing chat or immediately analyzing an uploaded photo. */
+  skipGreeting?: boolean;
   grabFrame: () => string | null;
   /** info: 'reconnecting' / 'resumed' while Live recovers from a dropped connection (merge.md P1). */
   onState: (s: 'connecting' | 'live' | 'speaking' | 'closed' | 'error', info?: string) => void;
@@ -45,8 +54,33 @@ export async function startLive(opts: {
   onChecking?: () => void;
   /** Result of a Live camera check: shown as a full answer card. */
   onFinding?: (finding: any) => void;
-  /** merge.md S4: Vi asks the app to open the SOP / machine card / past fixes on screen. */
-  onShow?: (show: { what: 'sop' | 'machine' | 'past_fixes'; sopId?: string; n?: number | null; assetId?: string }) => void;
+  /** merge.md S4 + Progressive Safety Flow: SOP / machine / past fixes / hazard window / live CAD 3D / safety checklist / manager alert. */
+  onShow?: (show: {
+    what:
+      | 'sop'
+      | 'machine'
+      | 'past_fixes'
+      | 'hazard'
+      | 'live_3d'
+      | 'live_3d_request'
+      | 'checklist'
+      | 'manager_notified'
+      | 'camera_cta'
+      | 'close_visual';
+    sopId?: string;
+    n?: number | null;
+    assetId?: string;
+    hazard_card?: any;
+    scene?: any;
+    blueprint_url?: string;
+    grounding_sources?: Array<{ title?: string; url?: string }>;
+    machine_name?: string;
+    focus_action?: string;
+    auto_open_view?: '3d' | 'blueprint' | '3d_and_blueprint' | 'video' | 'kit';
+    checklist?: any;
+    alert?: any;
+    camera_cta?: { mode: string; hazard_id?: string; prompt: string };
+  }) => void;
   /** I-77: the conversation so far (text, photos, findings) — Live continues it instead of starting over. */
   context?: string;
   /** I-77: greet only when the conversation is new. */
@@ -56,7 +90,11 @@ export async function startLive(opts: {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = (resume?: string | null, reconnect = false) =>
     `${proto}://${location.host}/api/v2/live/ws?demoId=${encodeURIComponent(opts.demoId)}&ui=vi&code=${encodeURIComponent(code)}` +
-    (resume ? `&resume=${encodeURIComponent(resume)}` : '') + (reconnect || opts.greet === false ? '&greet=0' : '');
+    (opts.userId ? `&userId=${encodeURIComponent(opts.userId)}` : '') +
+    (opts.userName ? `&userName=${encodeURIComponent(opts.userName)}` : '') +
+    (opts.siteId ? `&siteId=${encodeURIComponent(opts.siteId)}` : '') +
+    (resume ? `&resume=${encodeURIComponent(resume)}` : '') +
+    (reconnect || opts.skipGreeting || opts.greet === false ? '&greet=0' : '');
   let ws = new WebSocket(url());
   ws.binaryType = 'arraybuffer';
   let resumeHandle: string | null = null; // P1: the server's session-resumption handle (sent as it changes)
@@ -84,10 +122,10 @@ export async function startLive(opts: {
   const node = new AudioWorkletNode(inCtx, 'pcm16');
   src.connect(node);
   let micMuted = false;
-  const echoGate = createEchoGate(); // P3 (merge.md): the phone speaker must not cut Vi off
+  let viSpokeUntil = 0; // Half-duplex + 500 ms hangover so Vi finishes every sentence cleanly without echo interruption
   node.port.onmessage = (e) => {
     if (micMuted || ws.readyState !== WebSocket.OPEN) return;
-    if (!echoGate(new Int16Array(e.data as ArrayBuffer), playing.length > 0)) return;
+    if (playing.length > 0 || Date.now() < viSpokeUntil) return;
     ws.send(e.data as ArrayBuffer);
   };
   let ready = false;
@@ -107,10 +145,14 @@ export async function startLive(opts: {
     playAt = Math.max(playAt, outCtx.currentTime + 0.02);
     s.start(playAt);
     playAt += ab.duration;
+    viSpokeUntil = Date.now() + Math.max(0, Math.ceil((playAt - outCtx.currentTime) * 1000)) + 650;
     playing.push(s);
     s.onended = () => {
       playing.splice(playing.indexOf(s), 1);
-      if (!playing.length) opts.onState('live');
+      if (!playing.length) {
+        viSpokeUntil = Math.max(viSpokeUntil, Date.now() + 650);
+        opts.onState('live');
+      }
     };
     opts.onState('speaking');
   };
@@ -150,7 +192,7 @@ export async function startLive(opts: {
       reconnects = 0;
       window.clearTimeout(connectTimer);
       if (!wasReady && !m.resumed && opts.context) ws.send(JSON.stringify({ type: 'context', text: opts.context }));
-      queue.splice(0).forEach((t) => ws.send(JSON.stringify({ type: 'text', text: t })));
+      queue.splice(0).forEach((payload) => ws.send(payload));
       opts.onState('live', wasReady || m.resumed ? 'resumed' : `${m.connectMs} ms`);
     }
     else if (m.type === 'resume_handle' && m.handle) resumeHandle = m.handle;
@@ -232,13 +274,27 @@ export async function startLive(opts: {
   if (earlyFail) setTimeout(() => fail(earlyFail!), 0); // refused while the mic was being set up
   // e2e only (merge.md P1): lets a test ask the server to drop this socket; enabled by localStorage vi_test_hooks=1
   if (localStorage.getItem('vi_test_hooks') === '1') (window as any).__viLiveTest = { send: (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o)) };
+  const enqueueJson = (obj: Record<string, unknown>) => {
+    if (stopped) return;
+    const raw = JSON.stringify(obj);
+    if (ready && ws.readyState === WebSocket.OPEN) ws.send(raw);
+    else queue.push(raw);
+  };
   const sendText = (text: string) => {
-    if (stopped || !text.trim()) return;
-    if (ready && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'text', text }));
-    else queue.push(text);
+    if (!text.trim()) return;
+    enqueueJson({ type: 'text', text });
+  };
+  const sendImage = (base64Jpeg: string, caption = '', mediaUrl = '', respond = true) => {
+    if (!base64Jpeg) return;
+    enqueueJson({ type: 'image', data: base64Jpeg, caption, media_url: mediaUrl, respond });
+  };
+  const sendContext = (text: string) => {
+    if (!text.trim()) return;
+    enqueueJson({ type: 'context', text });
   };
   const muteMic = (muted: boolean) => {
     micMuted = muted;
   };
-  return { stop, sendText, muteMic };
+  const isMuted = () => micMuted;
+  return { stop, sendText, sendImage, sendContext, muteMic, isMuted };
 }

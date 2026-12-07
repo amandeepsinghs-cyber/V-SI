@@ -24,8 +24,8 @@ export function rmsOf(pcm: Int16Array): number {
 
 /** Returns a function: (chunk, viSpeaking) → true if the chunk should be sent to Live. */
 export function createEchoGate(opts: EchoGateOptions = {}): (pcm: Int16Array, viSpeaking: boolean) => boolean {
-  const speechRms = opts.speechRms ?? 0.06;
-  const hotChunks = opts.hotChunks ?? 2;
+  const speechRms = opts.speechRms ?? 0.16;
+  const hotChunks = opts.hotChunks ?? 5;
   let hot = 0;
   return (pcm, viSpeaking) => {
     if (!viSpeaking) {

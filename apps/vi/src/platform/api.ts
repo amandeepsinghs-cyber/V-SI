@@ -1,4 +1,4 @@
-import type { DirectoryProfile, GeoContext, McpCatalogItem, MineSite, Schematic3D, SopItem, TicketRecord, TraceEvent, UserProfile, VisualGuideBundle } from '../types/saathi';
+import type { DirectoryProfile, GeoContext, HazardCard, McpCatalogItem, MineSite, Schematic3D, SopItem, TicketRecord, TraceEvent, UserProfile, VisualGuideBundle } from '../types/saathi';
 
 const TOKEN_KEY = 'vi_persona';
 
@@ -83,14 +83,30 @@ export const api = {
     severity?: string;
     sop_reference?: string;
     photo_url?: string;
+    attachments?: string[];
     ticket_type?: string;
     queue_name?: string;
     completed_steps?: string[];
+    corrective_action?: string;
+    can_handle_locally?: boolean;
+    hazard_id?: string;
+    geo?: any;
   }) =>
     apiFetch<any>('/api/tickets/confirm', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  uploadMediaFast: async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const token = getStoredToken();
+    const headers: Record<string, string> = {};
+    if (token) headers['X-Vi-Persona'] = token;
+    const res = await fetch('/api/uploads', { method: 'POST', headers, body: fd });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json() as Promise<{ media_url: string; filename: string; mime_type: string }>;
+  },
 
   getChats: () => apiFetch<{ sessions: any[] }>('/api/chats'),
 
@@ -129,7 +145,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  generateDynamic3D: (body: { machine_name: string; focus_action: string; context_summary?: string }) =>
+  generateDynamic3D: (body: { machine_name: string; focus_action: string; context_summary?: string; blueprint_url?: string }) =>
     apiFetch<{ cache_key: string; reused_from_cache: boolean; hit_count: number; scene: any }>('/api/assets/generate-3d', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -150,19 +166,68 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  /** Stores one Gemini Live exchange (what was said, what Vi answered) in the chat history. */
-  saveLiveTurn: (session_id: string, user_text: string, assistant_text: string, report_id = '', finding: any = null) =>
-    apiFetch<{ saved: boolean }>('/api/live/turn', { method: 'POST', body: JSON.stringify({ session_id, user_text, assistant_text, report_id, finding }) }),
+  getHazards: () => apiFetch<{ count: number; hazards: HazardCard[] }>('/api/hazards'),
+
+  getHazard: (hazardId: string, severity: 'minor_kit' | 'major_abrupt' = 'minor_kit') =>
+    apiFetch<HazardCard>(`/api/hazards/${encodeURIComponent(hazardId)}?severity=${encodeURIComponent(severity)}`),
+
+  /** Stores one Gemini Live exchange (what was said, what Vi answered, optional uploaded photo & checklist) in chat history. */
+  saveLiveTurn: (
+    session_id: string,
+    user_text: string,
+    assistant_text: string,
+    report_id = '',
+    finding: any = null,
+    hazard_card: HazardCard | null = null,
+    extra?: { photo_url?: string; photo_label?: string; checklist?: any; ready_for_ticket?: boolean },
+  ) =>
+    apiFetch<{ saved: boolean; language?: string; hazard_card?: HazardCard | null }>('/api/live/turn', {
+      method: 'POST',
+      body: JSON.stringify({
+        session_id,
+        user_text,
+        assistant_text,
+        report_id,
+        finding,
+        hazard_card,
+        photo_url: extra?.photo_url || '',
+        photo_label: extra?.photo_label || '',
+        checklist: extra?.checklist || null,
+        ready_for_ticket: !!extra?.ready_for_ticket,
+      }),
+    }),
 
   /** merge.md P5: approver has seen an urgent request (timeline only; nothing is dispatched). */
   acknowledgeTicket: (ticketId: string) =>
     apiFetch<{ ticket: TicketRecord }>(`/api/tickets/${encodeURIComponent(ticketId)}/ack`, { method: 'POST', body: '{}' }),
 
-  decideTicket: (ticketId: string, decision: 'approve' | 'reject', role = '') =>
-    apiFetch<{ ticket: TicketRecord }>(`/api/tickets/${encodeURIComponent(ticketId)}/decision`, { method: 'POST', body: JSON.stringify({ decision, role }) }),
+  decideTicket: (
+    ticketId: string,
+    decision: 'approve' | 'reject',
+    role = '',
+    corrective_action = '',
+    dispatched_team = '',
+  ) =>
+    apiFetch<{ ticket: TicketRecord }>(`/api/tickets/${encodeURIComponent(ticketId)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, role, corrective_action, dispatched_team }),
+    }),
 
   closeTicket: (ticketId: string, fix: string, minutes?: number) =>
     apiFetch<{ ticket: TicketRecord; past_fix: any }>(`/api/tickets/${encodeURIComponent(ticketId)}/close`, { method: 'POST', body: JSON.stringify({ fix, minutes }) }),
+
+  triggerProactiveAlert: (body?: {
+    site_id?: string;
+    zone_id?: string;
+    sensor_id?: string;
+    gas_type?: string;
+    reading_ppm?: number;
+    message?: string;
+  }) =>
+    apiFetch<any>('/api/alerts/proactive', {
+      method: 'POST',
+      body: JSON.stringify(body || {}),
+    }),
 
   makeReport: (type: 'shift' | 'wcr' | 'incident', ticketId?: string) =>
     apiFetch<{ report_id: string; title: string; kind: string; summary: string; url: string }>('/api/reports/new', { method: 'POST', body: JSON.stringify({ type, ticket_id: ticketId }) }),
@@ -174,11 +239,12 @@ export const api = {
 
   getGeoSites: () => apiFetch<{ sites: MineSite[] }>('/api/geo/sites'),
 
-  getGeoContext: (opts: { lat?: number; lon?: number; site_id?: string; source?: string }) => {
+  getGeoContext: (opts: { lat?: number; lon?: number; site_id?: string; zone_id?: string; source?: string }) => {
     const q = new URLSearchParams();
     if (opts.lat !== undefined) q.set('lat', String(opts.lat));
     if (opts.lon !== undefined) q.set('lon', String(opts.lon));
     if (opts.site_id) q.set('site_id', opts.site_id);
+    if (opts.zone_id) q.set('zone_id', opts.zone_id);
     if (opts.source) q.set('source', opts.source);
     return apiFetch<GeoContext>(`/api/geo/context?${q.toString()}`);
   },
@@ -189,15 +255,20 @@ export const api = {
     sessionId: string,
     geo?: GeoContext | null,
     assetId = '',
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    audioBlob?: Blob | null,
   ) => {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('message', message);
     fd.append('session_id', sessionId);
     fd.append('asset_id', assetId);
+    if (audioBlob && audioBlob.size > 400) {
+      fd.append('audio', audioBlob, 'voice.webm');
+    }
     if (geo) {
       fd.append('site_id', geo.site_id);
+      if (geo.zone_id) fd.append('zone_id', geo.zone_id);
       fd.append('lat', String(geo.lat));
       fd.append('lon', String(geo.lon));
       fd.append('gps_source', geo.gps_source);
