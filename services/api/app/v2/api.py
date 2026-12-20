@@ -276,7 +276,16 @@ SYSTEM = (
     "and only a hypothetical risk exists (e.g. a lidded cup on a desk, cables neatly in a tray), set condition='normal', action.type='none', "
     "and you may add ONE optional good-practice tip as the only step. Use 'fault' for equipment defects. Cite at most 3 SOP lines: the most "
     "specific ones for what you actually see. Action type by situation: machine defect -> maintenance_request; unsafe ground -> "
-    "ground_support_request; defective wagon in a rake -> sick_wagon_request; wrong isolation / missing lock -> stop_work; other hazards -> hazard_report."
+    "ground_support_request; defective wagon in a rake -> sick_wagon_request; wrong isolation / missing lock -> stop_work; other hazards -> hazard_report. "
+    "LOCATION-AWARE FIRE GUIDANCE: if you see fire or smoke at a candidate asset that has nearestFirePoint, or the worker shows fire "
+    "extinguishers while working at such an asset, make the answer specific to where they are: open spokenReply with their location "
+    "from nearestFirePoint.building and nearestFirePoint.area (e.g. 'Based on your location, Mill Building 2, mill-feed gallery: ...'), "
+    "say where the nearest fire point is (its id and 'where'), and for extinguishers say whether they match that fire point's set and name "
+    "the right one for what is burning (nearestFirePoint.useFor). Keep it within the spokenReply sentence limit. "
+    "INSTITUTIONAL KNOWLEDGE: when you identify a candidate asset that has 'facts', show that you know this asset: start spokenReply by "
+    "naming it and where it is installed (facts.installedIn), add the one fact that matters for what you see (e.g. for a leak, the fluid "
+    "it runs on, facts.fluid, and a matching open work order from facts.history), then say 'Checking the SOP:' and give the cited step "
+    "(mention the spill kit from facts.spillKit if relevant). Use only the facts given; never invent asset data."
 )
 
 SCHEMA = (
@@ -336,6 +345,8 @@ def _context(demo_id: str | None, compact: bool | None = None) -> tuple[str, lis
         ids = list(k["assets"])  # any known asset may be recognised, but the scene can be anything
     else:
         ids = [d["assetId"] for d in k["demos"] if d["demoId"] == demo_id and d.get("assetId")] or list(k["assets"])
+        # nearby assets registered to the same scenario (e.g. a pump next to the worker's conveyor) can be recognised too
+        ids += [aid for aid, a in k["assets"].items() if a.get("demo") == demo_id and aid not in ids]
     ctx = {"candidateAssets": [], "sopLines": [], "pastFixes": [], "parts": []}
     line_ids: list[str] = []
     # General hazard SOP is always available (real-world scenes: spills, cables, obstructions, PPE ...)
@@ -359,7 +370,8 @@ def _context(demo_id: str | None, compact: bool | None = None) -> tuple[str, lis
         comps = [{"id": c["id"], "name": c["name"]} for c in a["components"]] if compact else a.get("components")
         ctx["candidateAssets"].append({**{x: a.get(x) for x in ("assetId", "name", "assetClass", "zone")}, "components": comps,
                                        **({} if compact else {"serialNumber": a.get("serialNumber")}), "geotech": a.get("geotech"),
-                                       **({"nearestFirePoint": a["nearestFirePoint"]} if a.get("nearestFirePoint") else {})})
+                                       **({"nearestFirePoint": a["nearestFirePoint"]} if a.get("nearestFirePoint") else {}),
+                                       **({"facts": a["facts"]} if a.get("facts") else {})})
         sop_id = next((d["sopId"] for d in k["demos"] if d.get("assetId") == aid), None)
         if demo_id == "OPEN" or not demo_id:
             sop_id = None  # keep the open-scene prompt focused; asset SOPs only when the asset demo is active
