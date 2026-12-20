@@ -40,7 +40,6 @@
 !apps/vi/package-lock.json
 !apps/vi/tsconfig*.json
 !apps/vi/public/**
-!MERGE_NOTES.md
 !services/api/app/vi/data/*.json
 !packages/contracts/**/*.json
 
@@ -60,13 +59,7 @@ Research/
 docs/
 Verbatims/
 V-SI Branding Guide/
-knowledge/v2/*
-!knowledge/v2/media/
-knowledge/v2/media/*
-!knowledge/v2/media/hazards/
-!knowledge/v2/media/hazards/*.jpg
-!knowledge/v2/media/hazards/*.mp4
-knowledge/v2/media/hazards/*.zip
+knowledge/v2/
 knowledge/master/
 knowledge/scenes/
 knowledge/sops/

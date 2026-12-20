@@ -238,14 +238,12 @@ def synthesize(text: str, voice: str = "") -> bytes:
             "generationConfig": {"responseModalities": ["AUDIO"],
                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}},
                                                   **({"languageCode": lang_code} if lang_code else {})}}}
-    url = genai._url(TTS_MODEL, "global")
+    url = genai.URL.format(p=genai.PROJECT, m=TTS_MODEL)
     last: Exception | None = None
     for attempt in range(2):
         try:
-            headers = {"Content-Type": "application/json"}
-            if not genai.API_KEY:
-                headers["Authorization"] = f"Bearer {genai.token(force=attempt > 0)}"
-            r = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
+            r = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                       headers={"Authorization": f"Bearer {genai.token(force=attempt > 0)}", "Content-Type": "application/json"})
             with urllib.request.urlopen(r, timeout=20) as resp:
                 out = json.loads(resp.read())
             part = next(p for p in out["candidates"][0]["content"]["parts"] if p.get("inlineData"))["inlineData"]
