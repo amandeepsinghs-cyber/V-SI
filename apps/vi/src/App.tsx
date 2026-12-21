@@ -224,7 +224,7 @@ export const App: React.FC = () => {
             const was = before.get(t.ticket_id);
             if (was && was !== t.raw_status && was === 'pending_approval' && user.role === 'ground_worker') {
               const okd = t.raw_status === 'approved' || t.raw_status === 'next_step';
-              setSignalBanner(`Request ${t.ticket_id} ${okd ? 'approved' : 'rejected'} by ${t.decided_by || 'the approver'}`);
+              setSignalBanner(`Request ${t.ticket_id} ${okd ? 'approved' : 'rejected'} by ${String(t.decided_by || 'the approver').replace(/^[A-Z0-9-]+ · /, '')}`);
               setNotification({ app: 'Vi', title: okd ? 'Request approved' : 'Request rejected', body: `${t.ticket_id} · ${t.title}` });
             }
             const role = localStorage.getItem('vi_role') || '';
@@ -416,7 +416,7 @@ export const App: React.FC = () => {
     if (res.visual_guide) setActiveGuide(res.visual_guide);
     if (res.comms?.android_notification) {
       setNotification(res.comms.android_notification);
-      setSignalBanner(`Request ${res.ticket?.ticket_id} sent to ${res.comms.recipient} for approval`);
+      // I-85: no blue banner; the green 'sent' card in the chat already shows it
     }
     await refreshUserScopedData(sid);
   };
@@ -520,7 +520,7 @@ export const App: React.FC = () => {
     const res = await api.confirmTicket({ session_id: sid, ...proposed });
     if (res.comms?.android_notification) {
       setNotification(res.comms.android_notification);
-      setSignalBanner(`Request ${res.ticket?.ticket_id} sent to ${String(res.comms.recipient || '').replace(/^[A-Z0-9-]+ · /, '')} for approval`);
+      // I-85: no blue banner; the green 'sent' card in the chat already shows it
     }
     await refreshUserScopedData(sid);
     return res.ticket;
@@ -638,7 +638,6 @@ export const App: React.FC = () => {
             .catch(() => undefined);
         },
         onRequest: (req) => {
-          setSignalBanner(`Request ${req?.requestId ?? ''} sent to ${req?.approver ?? 'the approver'} for approval`);
           window.dispatchEvent(new CustomEvent('vi-show', { detail: { what: 'request', request: req } })); // I-83: pin the sent card above Live
           refreshUserScopedData(liveSidRef.current).catch(() => undefined);
         },
@@ -653,7 +652,6 @@ export const App: React.FC = () => {
         },
         onReport: (rep) => {
           if (!rep?.reportId) return;
-          setSignalBanner(`${rep.kind || 'Report'} ${rep.reportId} is ready. Open it from the chat.`);
           window.dispatchEvent(new CustomEvent('vi-show', { detail: { what: 'report', report: rep } })); // I-83: pin the report card above Live
           api
             .saveLiveTurn(liveSidRef.current, '', `${rep.kind || 'Report'} ${rep.reportId} is ready.`, rep.reportId)

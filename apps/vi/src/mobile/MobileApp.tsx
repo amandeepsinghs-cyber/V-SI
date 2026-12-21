@@ -283,7 +283,9 @@ export const MobileApp: React.FC<Props> = ({
   const [confirmingTicketIdx, setConfirmingTicketIdx] = useState<number | null>(null);
   const [expandedVideoIdx, setExpandedVideoIdx] = useState<number | null>(null);
   const [liveVideo, setLiveVideo] = useState<any>(null); // a YouTube training clip found by Gemini Live (find_training_video)
-  const [liveDoc, setLiveDoc] = useState<any>(null); // I-83: request sent / report made by Gemini Live, pinned so it stays visible
+  const [liveDoc, setLiveDoc] = useState<any>(null);
+  const [openMore, setOpenMore] = useState<Record<number, boolean>>({}); // I-85 voice-first: long answers clamp to 3 lines
+  const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({}); // I-85: SOP checklist collapsed to one chip // I-83: request sent / report made by Gemini Live, pinned so it stays visible
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [visualError, setVisualError] = useState<string | null>(null);
   const [requestedVisualMode, setRequestedVisualMode] = useState<'none' | 'blueprint' | '3d'>('none');
@@ -515,7 +517,7 @@ export const MobileApp: React.FC<Props> = ({
       const tk = await onConfirmTicket({ ...proposed, completed_steps: doneSteps });
       if (tk?.ticket_id) setSentTickets((p) => ({ ...p, [msgIdx]: tk }));
       setConfirmedTickets((p) => ({ ...p, [msgIdx]: 'confirmed' }));
-      setVoiceFeedback(`Sent to ${proposed.queue_name || 'the approver'} for approval.`);
+      setVoiceFeedback(`Sent to ${String(proposed.queue_name || 'the approver').replace(/^[A-Z0-9-]+ · /, '')} for approval.`);
     } finally {
       setConfirmingTicketIdx(null);
     }
@@ -1348,7 +1350,16 @@ export const MobileApp: React.FC<Props> = ({
                     </div>
                   )}
 
-                  <FormattedMessage text={m.text} isUser={m.sender === 'user'} />
+                  {m.sender === 'assistant' && (m.text || '').length > 220 && !openMore[idx] ? (
+                    <div className="vi-clamped">
+                      <div style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        <FormattedMessage text={m.text} isUser={false} />
+                      </div>
+                      <button onClick={() => setOpenMore((p) => ({ ...p, [idx]: true }))} className="vi-more mt-0.5 text-[10.5px] font-bold text-[#1a73e8] cursor-pointer">More ▾</button>
+                    </div>
+                  ) : (
+                    <FormattedMessage text={m.text} isUser={m.sender === 'user'} />
+                  )}
 
                   {/* Second phase of a deep check: what Vi saw / heard and next steps (arrives a few seconds later) */}
                   {m.sender === 'assistant' && m.metadata?.details_id && !m.metadata?.details_ready && !m.metadata?.invoice && (
@@ -1422,19 +1433,6 @@ export const MobileApp: React.FC<Props> = ({
                           📟 Gauge: {m.metadata.gauge_reading.value} {m.metadata.gauge_reading.unit} ({m.metadata.gauge_reading.status})
                         </span>
                       )}
-                      {m.metadata?.evidence_sha256 && (
-                        <span
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#334155] text-[9.5px] font-mono font-semibold"
-                          title={`File fingerprint (SHA-256) of the uploaded media: ${m.metadata.evidence_sha256}`}
-                        >
-                          🔒 SHA-256: {String(m.metadata.evidence_sha256).slice(0, 10)}…
-                        </span>
-                      )}
-                      {m.metadata?.active_skill && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#f3e8ff] text-[#7c3aed] text-[9.5px] font-bold">
-                          ⚡ Skill: {m.metadata.active_skill}
-                        </span>
-                      )}
                     </div>
                   )}
 
@@ -1471,7 +1469,9 @@ export const MobileApp: React.FC<Props> = ({
                   <div className="mt-3 pt-2.5 border-t border-[#f1f5f9] space-y-1.5">
                     <div className="flex items-center justify-between">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-[#4285f4]">
-                        {m.metadata.sop.sop_id} • Guided Steps
+                        <button onClick={() => setOpenSteps((p) => ({ ...p, [idx]: !p[idx] }))} className="vi-steps-toggle cursor-pointer">
+                          {openSteps[idx] ? '▾' : '▸'} 📋 {m.metadata.sop.sop_id} · {m.metadata.sop.steps.length} steps ✓
+                        </button>
                       </div>
                       <button
                         onClick={() => setGuideOpen({ sopId: m.metadata!.sop.sop_id, like: m.text.slice(0, 120) })}
@@ -1484,7 +1484,7 @@ export const MobileApp: React.FC<Props> = ({
                         {m.metadata.sop.steps.length} done
                       </span>
                     </div>
-                    {m.metadata.sop.steps.map((st: string, si: number) => {
+                    {openSteps[idx] && m.metadata.sop.steps.map((st: string, si: number) => {
                       const key = `${idx}-${si}`;
                       return (
                         <label key={key} className="flex items-start gap-2 text-[11.5px] text-[#334155] cursor-pointer">
@@ -1498,7 +1498,7 @@ export const MobileApp: React.FC<Props> = ({
                         </label>
                       );
                     })}
-                    {m.metadata.sop.language && m.metadata.sop.language !== 'English' && (
+                    {openSteps[idx] && m.metadata.sop.language && m.metadata.sop.language !== 'English' && (
                       <div className="text-[9.5px] text-[#94a3b8] pt-0.5">Checked translation of the verified SOP lines. Tap a step when it is done.</div>
                     )}
 
@@ -1538,7 +1538,10 @@ export const MobileApp: React.FC<Props> = ({
 
                 {/* Sent request: the card stays on screen and shows live status (sent → waiting → approved / rejected) */}
                 {m.sender === 'assistant' && m.metadata?.proposed_ticket && (() => {
-                  const sent0 = sentTickets[idx] || (confirmedTickets[idx] === 'confirmed' ? null : visibleMessages.slice(idx + 1).find((x) => x.intent === 'request_logged')?.metadata?.ticket);
+                  const later = visibleMessages.slice(idx + 1);
+                  const logAt = later.findIndex((x) => x.intent === 'request_logged');
+                  const newerProposal = later.slice(0, logAt < 0 ? later.length : logAt).some((x) => x.metadata?.proposed_ticket); // I-85: the newer card owns the send
+                  const sent0 = sentTickets[idx] || (confirmedTickets[idx] === 'confirmed' || newerProposal ? null : later[logAt]?.metadata?.ticket);
                   if (!sent0 || confirmedTickets[idx] === 'dismissed') return null;
                   const live = tickets.find((t) => t.ticket_id === sent0.ticket_id) || sent0;
                   const st = live.raw_status || 'pending_approval';
@@ -1570,7 +1573,8 @@ export const MobileApp: React.FC<Props> = ({
                 })()}
 
                 {/* Human-in-the-Loop Repair / Incident Approval Card (Agent Auto-Populates Everything — Worker Only Approves!) */}
-                {m.sender === 'assistant' && m.metadata?.proposed_ticket && !confirmedTickets[idx] && !visibleMessages.slice(idx + 1).some((x) => x.intent === 'request_logged') && (
+                {m.sender === 'assistant' && m.metadata?.proposed_ticket && !confirmedTickets[idx] && !visibleMessages.slice(idx + 1).some((x) => x.intent === 'request_logged')
+                  && !visibleMessages.slice(idx + 1).some((x) => x.metadata?.proposed_ticket) && !Object.values(sentTickets).length && !liveDoc && (
                   <div className="mt-3 p-3 rounded-2xl bg-[#fffbeb] border border-[#fde68a] space-y-2 flow-card">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#b45309]">
@@ -1691,7 +1695,7 @@ export const MobileApp: React.FC<Props> = ({
                 {/* Grounded Enterprise & Live Web Source Citations */}
                 {m.sender === 'assistant' && Array.isArray(m.metadata?.sources) && m.metadata.sources.length > 0 && (
                   <div className="mt-2.5 pt-2 border-t border-[#f1f5f9] flex flex-wrap gap-1">
-                    {m.metadata.sources.slice(0, 6).map((src: string, si: number) => (
+                    {m.metadata.sources.slice(0, 2).map((src: string, si: number) => (
                       <button
                         key={si}
                         onClick={() => { const ps = parseSource(src); if (ps) setSopOpen({ sopId: ps.sopId, n: ps.n }); }}

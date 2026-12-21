@@ -787,6 +787,13 @@ async def create_request(r: RequestIn) -> dict:
 def new_request(r: RequestIn) -> dict:
     """Shared by the button (POST /requests) and the Live voice tool, so both produce identical requests."""
     route = kb()["routes"].get(r.demoId, {})
+    # I-85: the button and the voice "haan, bhej do" can both fire for the same finding within a second; one request only.
+    cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=90)).isoformat(timespec="seconds")
+    _voice = lambda x: str(x or "").startswith("Raised by voice")  # noqa: E731
+    for prev in STORE.all():
+        if (prev.get("demoId") == r.demoId and prev.get("status") == "pending_approval" and str(prev.get("createdAt") or "") >= cutoff
+                and _voice(prev.get("evidence")) != _voice(r.evidence)):
+            return prev
     rid = f"REQ-{uuid.uuid4().hex[:6].upper()}"
     done = (route.get("doneLabelByAction") or {}).get(r.actionType or "") or route.get("doneLabel") or "next step started"
     persona = next((f"{d['personaId']} · {d['persona']}" for d in kb()["demos"] if d["demoId"] == r.demoId), "Field worker")
