@@ -125,6 +125,35 @@ async def live_flow(finding: str) -> None:
         await ws.send(json.dumps({"type": "end"}))
 
 
+async def live_camera_flow() -> None:
+    """I-86: the worker opens the Live camera on the fire and says nothing — Vi must look and speak by itself,
+    location-aware (building / main hall / fire point / four extinguishers) without naming the type yet."""
+    with tempfile.TemporaryDirectory() as td:
+        out = os.path.join(td, "f.jpg")
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "3", "-i", os.path.join(ASSETS, "04b_conveyor_fire_video.mp4"),
+                        "-frames:v", "1", "-vf", "scale=640:-1", "-q:v", "5", out], check=True, stdin=subprocess.DEVNULL)
+        fr = base64.b64encode(open(out, "rb").read()).decode()
+    async with websockets.connect(f"{WS}?demoId=D1&ui=vi&greet=0", additional_headers=HDR, max_size=None) as ws:
+        while True:
+            raw = await ws.recv()
+            if not isinstance(raw, bytes) and json.loads(raw).get("type") == "ready":
+                break
+        await ws.send(json.dumps({"type": "text", "text": "Conveyor belt pe aag lag gayi hai!"}))
+        await recv_turn(ws)
+        await ws.send(json.dumps({"type": "camera", "on": True}))
+        async def feed() -> None:
+            for _ in range(40):
+                await ws.send(json.dumps({"type": "frame", "data": fr}))
+                await asyncio.sleep(1.0)
+        feeder = asyncio.create_task(feed())
+        e = await recv_turn(ws, 60)  # nothing is said: Vi must speak on its own
+        feeder.cancel()
+        ok("e: camera on, worker silent → Vi speaks by itself", bool(e.strip()), e or "(silence)")
+        ok("e: location-aware (building / main hall / fire point)", bool(re.search(r"Building 2|building|main hall|hall|FP-?3|fire.?point|location|लोकेशन", e, re.I)), e)
+        ok("e: says there are four extinguishers", bool(re.search(r"four|4|chaar|char |चार", e, re.I)), e)
+        await ws.send(json.dumps({"type": "end"}))
+
+
 def main() -> int:
     if not ASSETS or not os.path.exists(os.path.join(ASSETS, "04b_conveyor_fire_video.mp4")):
         print("RESULT SKIPPED (set VI_ASSETS to the demo asset folder)")
@@ -136,6 +165,7 @@ def main() -> int:
     m = re.search(r'"reply": "([^"]+)"', a)
     finding = (m.group(1) if m else a)[:500]
     asyncio.run(live_flow(finding))
+    asyncio.run(live_camera_flow())
     print("RESULT", f"FAILED {len(fails)}: {', '.join(fails)}" if fails else "ALL PASS")
     return 1 if fails else 0
 
