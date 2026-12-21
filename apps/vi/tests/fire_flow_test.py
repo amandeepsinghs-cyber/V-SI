@@ -110,7 +110,7 @@ async def live_flow(finding: str) -> None:
         ok("b: Live tells the worker where the extinguishers are (FP-3 / to the left)", bool(re.search(r"FP-?3|left|बाएं|बायें|बाईं|baayen|bayen", b, re.I)), b)
         await ws.send(json.dumps({"type": "text", "text": "Mujhe samajh nahi aa raha, wahan bahut saare extinguisher hain. Kaunsa uthaun?"}))
         c = await recv_turn(ws)
-        ok("c: Vi asks to point the camera at the extinguishers", bool(re.search(r"camera|कैमरा|dikha|दिखा|point", c, re.I)), c)
+        ok("c: Vi asks to see them or names the one right one (Dry Powder)", bool(re.search(r"camera|कैमरा|dikha|दिखा|point|dry powder|पाउडर", c, re.I)) and not re.search(r"dono|both|either|koi bhi|दोनों", c, re.I), c)
         await ws.send(json.dumps({"type": "camera", "on": True}))
         for fr in frames_of(os.path.join(ASSETS, "05_fire_extinguishers_4_types.jpg")):
             await ws.send(json.dumps({"type": "frame", "data": fr}))
@@ -121,6 +121,7 @@ async def live_flow(finding: str) -> None:
         ok("d: Vi names CO2 or Dry Powder for this fire", bool(re.search(r"CO2|CO₂|carbon|कार्बन|dry powder|powder|पाउडर|ड्राई", d, re.I)), d)
         bad = [x for x in re.split(r"[.।!?]", d) if re.search(r"water|foam|paani|पानी|फोम", x, re.I) and not re.search(r"nahi|nahin|mat|never|not|na |नहीं|मत|ना ", x, re.I)]
         ok("d: Vi does not recommend Water or Foam", not bad, " | ".join(bad) or d)
+        ok("d: Vi names ONE extinguisher (Dry Powder), not 'either / both'", bool(re.search(r"dry powder|powder|पाउडर|ड्राई", d, re.I)) and not re.search(r"dono|both|either|koi bhi|कोई भी|दोनों|\bya\b.{0,20}(CO2|CO₂)|(CO2|CO₂).{0,20}\bya\b", d, re.I), d)
         ok("d: Vi starts P.A.S.S. / the pin", bool(re.search(r"P\.?A\.?S\.?S|pin|पिन", d, re.I)), d)
         await ws.send(json.dumps({"type": "end"}))
 

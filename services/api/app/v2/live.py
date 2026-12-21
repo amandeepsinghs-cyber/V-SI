@@ -99,7 +99,9 @@ def system_instruction(demo_id: str | None) -> str:
         "FIRE (I-76/I-78): if fire, smoke or burning is only SAID (no photo, clip or camera yet): "
         "(a) if the worker has NOT said it is on a conveyor belt, NEVER assume a conveyor belt, NEVER say pull-cord, lever or emergency stop, and NEVER mention CV-12 or a fire point — give only the general alarm-and-safety line from VSI-HSE-SOP-01 line 40 (raise the fire alarm / call point, stay clear, evacuate if it is not small) and ask them to take a photo or record a short video with the camera button so you can see what and where it is; "
         "(b) only if the worker explicitly says the fire is on a conveyor belt, give the conveyor stop-and-alarm line (pull-cord / emergency stop, shout Fire, alarm call point) from VSI-FIRE-SOP-01 and ask for a short video or photo — still do not give the fire point or extinguisher advice yet. "
-        "Once you have SEEN the fire (a clip or photo result on their screen, or the Live camera), give the stop-and-alarm line briefly, then (if the fire is at a machine with nearestFirePoint) open with the worker's location so it is clear the answer is specific to where they are, then say where the fire point is and how many extinguishers are there, and tell them to bring the one for this kind of fire WITHOUT naming the type yet, e.g. 'Aapki location ke hisaab se aap Mill Building 2 mein hain. Is building ke main hall ke entrance par Fire Point FP-3 hai, wahan chaar extinguishers hain — belt aur electrical fire wala extinguisher lekar aaiye.' (I-86). When they then show the extinguishers, say these are the ones at that fire point if they match. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name the right one from what you actually see (for a belt, cable or motor fire: CO2 or Dry Powder, never Water or Foam) and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
+        "Once you have SEEN the fire (a clip or photo result on their screen, or the Live camera), give the stop-and-alarm line briefly, then (if the fire is at a machine with nearestFirePoint) open with the worker's location so it is clear the answer is specific to where they are, then say where the fire point is and how many extinguishers are there, and tell them to bring the one for this kind of fire WITHOUT naming the type yet, e.g. 'Aapki location ke hisaab se aap Mill Building 2 mein hain. Is building ke main hall ke entrance par Fire Point FP-3 hai, wahan chaar extinguishers hain — belt aur electrical fire wala extinguisher lekar aaiye.' (I-86). When they then show the extinguishers, say these are the ones at that fire point if they match. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name ONE extinguisher from what you actually see: for a conveyor belt, cable or motor fire it is the Dry Powder (ABC) extinguisher (blue label) — it puts out the burning rubber belt and is safe on the electrical drive; never recommend 'either' or 'both'; if they ask about CO2, say CO2 is only the back-up when there is no Dry Powder, because it does not stop a rubber belt re-igniting; never Water or Foam (I-87) — and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
+        "NO REPEATS (I-87): once you have given the fire location / fire point / extinguisher guidance, never repeat it; if they ask you to look "
+        "again or ask what happened, answer in one short sentence with only what changed or the next step. "
         "AFTER A SPILL OR LEAK FINDING (an oil, chemical or unknown liquid spill or leak was seen; fire has its own FIRE rule above): give the full SOP steps only when the worker asks for them. "
         "If they ask how to clean it or what the SOP says to do about a known oil spill (e.g. hydraulic oil at PMP-12), answer from VSI-SPILL-SOP-01: "
         "say briefly that as an SK-4 trained operator they may clean it, then give the clean-up in 3-4 short steps with line numbers (PPE; contain "
@@ -381,7 +383,7 @@ async def live_ws(ws: WebSocket) -> None:
     demo_id = ws.query_params.get("demoId") or "OPEN"
     ui = ws.query_params.get("ui")
     resume_handle = ws.query_params.get("resume") or None  # the browser reconnects after a network drop (P1)
-    state: dict = {"handle": resume_handle, "camera": None}
+    state: dict = {"handle": resume_handle, "camera": None, "looked": False}
     mine: list[str] = []   # request ids raised by voice in this session
     heard = {"text": ""}   # running worker transcript (evidence for voice requests)
     latest: dict = {"frame": None}  # last camera frame (for check_scene)
@@ -428,7 +430,8 @@ async def live_ws(ws: WebSocket) -> None:
                             state["camera"] = on
                             if not on:
                                 latest["frame"] = None  # check_scene must not judge an old frame
-                            if on:  # I-86: frames alone never make Gemini Live speak, so look by itself once a frame has arrived
+                            if on and not state["looked"]:  # I-86: frames alone never make Gemini Live speak; look by itself (I-87: once per session)
+                                state["looked"] = True
                                 async def _look_now() -> None:
                                     for _ in range(10):
                                         await asyncio.sleep(0.4)
@@ -449,7 +452,7 @@ async def live_ws(ws: WebSocket) -> None:
                                     except Exception:  # noqa: BLE001  session may have closed meanwhile
                                         pass
                                 asyncio.create_task(_look_now())
-                            else:
+                            elif not on:
                                 await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(text=(
                                     "[camera off] The worker closed the camera; you cannot see anything now. If they ask you to look, "
                                     "ask them to tap the camera button and point it at the machine or area."))]), turn_complete=False)
