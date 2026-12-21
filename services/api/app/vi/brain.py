@@ -15,7 +15,7 @@ from typing import Any
 
 from app.v2 import api as v2
 from app.v2 import assist as v2assist
-from app.vi import catalog, personas
+from app.vi import catalog, personas, youtube
 from app.vi.agents.trace_bus import trace_bus
 from app.vi.db.store import append_chat_message, list_chat_history_for_user
 from app.vi.mcp_tools import geo_weather_connector
@@ -155,6 +155,22 @@ async def text_turn(*, user: dict[str, Any], session_id: str, message: str, phot
         "analysis_mode": out.get("model"), "total_latency_ms": int((time.perf_counter() - t0) * 1000),
     }
     meta["show_visual_actions"] = meta["visual_context"]["show_visual_actions"]
+    tv = lf.get("trainingVideo")
+    if lf.get("condition") and re.search(r"\b(video|videos|clip|youtube|dikha\w*)\b", said or "", re.I):
+        # the worker asked for a video after a finding: Vi builds the search from what it knows and asks YouTube live;
+        # if YouTube is slow, fails or returns nothing suitable, the asset's known-good clip is played instead
+        q = (out.get("videoQuery") or "").strip() or " ".join(
+            x for x in ((lf.get("findingEn") or "")[:80], "safety training") if x)
+        hit = await asyncio.to_thread(youtube.search_training_video, q)
+        if hit:
+            meta["training_video"] = {"title": hit["title"], "source": f"YouTube · {hit['channel']}", "duration": f"{hit['seconds'] // 60}:{hit['seconds'] % 60:02d}",
+                                      "youtube_id": hit["videoId"], "start": 0, "end": None, "searched_query": hit.get("query") or q, "live_search": True,
+                                      "note": "Found live on YouTube for this situation · external training · not a Vedanta SOP",
+                                      "watch_url": f"https://www.youtube.com/watch?v={hit['videoId']}"}
+        elif tv and tv.get("provider") == "youtube":
+            meta["training_video"] = {"title": tv["title"], "source": f"YouTube · {tv.get('channel') or 'external'}", "duration": "short clip",
+                                      "youtube_id": tv["videoId"], "start": tv.get("start") or 0, "end": tv.get("end"), "searched_query": q,
+                                      "live_search": False, "note": tv.get("note"), "watch_url": f"https://www.youtube.com/watch?v={tv['videoId']}"}
     _mark_offline(meta, capture)
     if out.get("intent") == "report":
         v2._ensure_store()
@@ -221,7 +237,8 @@ def analysis_meta(user: dict[str, Any], session_id: str, out: dict[str, Any], *,
     if not out_of_scope:
         _LAST_FINDING[session_id] = {x: out.get(x) for x in ("assetId", "componentId", "condition", "finding", "findingEn", "sopLineIds", "action")}
         if asset:  # what the worker needs for follow-ups ("how do I clean it?", "register a report")
-            _LAST_FINDING[session_id].update({"assetName": asset["name"], "spillKit": (asset.get("facts") or {}).get("spillKit")})
+            _LAST_FINDING[session_id].update({"assetName": asset["name"], "spillKit": (asset.get("facts") or {}).get("spillKit"),
+                                              "trainingVideo": (asset.get("facts") or {}).get("trainingVideo")})
         _LAST_FINDING[session_id].update({"photoUrl": media_url if mime_type.startswith("image/") else "", "reportRaised": False})
     intent = "unrelated_media" if out_of_scope else ("hazard_mitigation" if cond == "unsafe" else "invoice_check" if inv else "equipment_check")
     return reply, lang, intent, meta

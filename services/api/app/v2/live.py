@@ -96,6 +96,8 @@ def system_instruction(demo_id: str | None) -> str:
         "(a) if the worker has NOT said it is on a conveyor belt, NEVER assume a conveyor belt, NEVER say pull-cord, lever or emergency stop, and NEVER mention CV-12 or a fire point — give only the general alarm-and-safety line from VSI-HSE-SOP-01 line 40 (raise the fire alarm / call point, stay clear, evacuate if it is not small) and ask them to take a photo or record a short video with the camera button so you can see what and where it is; "
         "(b) only if the worker explicitly says the fire is on a conveyor belt, give the conveyor stop-and-alarm line (pull-cord / emergency stop, shout Fire, alarm call point) from VSI-FIRE-SOP-01 and ask for a short video or photo — still do not give the fire point or extinguisher advice yet. "
         "Once you have SEEN the fire (a clip or photo result on their screen, or the Live camera), give the stop-and-alarm line briefly, then (if the fire is at a machine with nearestFirePoint) tell them where the extinguishers are, and open with the worker's location so it is clear the answer is specific to where they are, e.g. 'Based on your location — Mill Building 2, the mill-feed gallery at the CV-12 tail end — the nearest fire point, FP-3, is at the gallery's main entrance, about 15 metres to your left'. When they then show the extinguishers, say these are the ones at that fire point if they match. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name the right one from what you actually see (for a belt, cable or motor fire: CO2 or Dry Powder, never Water or Foam) and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
+        "VIDEO: when the worker asks for a video or clip to watch or to understand the steps, call find_training_video with a short English "
+        "query built from the situation (hazard, asset type, fluid); never say you have no video. "
         "SHOW ON SCREEN: when the worker asks to see / show / open the SOP, the machine or diagram, or past fixes, call show_on_screen "
         "FIRST, before you say anything — every time they ask, even if you showed something else earlier. Never say something is open or "
         "shown on their screen unless show_on_screen returned 'shown' in this turn; then say it once, briefly, and keep talking. "
@@ -175,6 +177,14 @@ def _tools():
                 "sop_line_number": types.Schema(type="INTEGER", description="Optional SOP line number to open at")},
                 required=["what"])),
         types.FunctionDeclaration(
+            name="find_training_video",
+            description="Search YouTube live for a short training video that shows the instruction and mitigation for the current "
+                        "situation, and play it on the worker's screen. Use whenever the worker asks for a video or clip to watch or to "
+                        "understand the steps. Build the query from what you know (hazard, asset type, fluid), in English.",
+            parameters=types.Schema(type="OBJECT", properties={
+                "query": types.Schema(type="STRING", description="e.g. 'hydraulic oil spill pump spill kit containment training'")},
+                required=["query"])),
+        types.FunctionDeclaration(
             name="get_request_status",
             description="Current status of the requests this worker raised in this session (latest first).",
             parameters=types.Schema(type="OBJECT", properties={})),
@@ -231,7 +241,32 @@ def search_knowledge(query: str, demo_id: str | None) -> dict:
     return {"sopLines": sop_lines[:8], "pastFixes": fixes[:3], "rules": rules[:3], "parts": parts}
 
 
+def _training_video(query: str) -> dict | None:
+    """Live YouTube search for the situation; falls back to a known-good clip from the asset register (e.g. PMP-12)."""
+    from app.vi import youtube  # noqa: PLC0415
+    hit = youtube.search_training_video(query)
+    if hit:
+        return {"title": hit["title"], "source": f"YouTube · {hit['channel']}", "duration": f"{hit['seconds'] // 60}:{hit['seconds'] % 60:02d}",
+                "youtube_id": hit["videoId"], "start": 0, "end": None, "searched_query": hit.get("query") or query, "live_search": True,
+                "note": "Found live on YouTube for this situation · external training · not a Vedanta SOP"}
+    for a in v2.kb()["assets"].values():
+        tv = (a.get("facts") or {}).get("trainingVideo")
+        if tv and tv.get("provider") == "youtube":
+            return {"title": tv["title"], "source": f"YouTube · {tv.get('channel') or 'external'}", "duration": "short clip",
+                    "youtube_id": tv["videoId"], "start": tv.get("start") or 0, "end": tv.get("end"), "searched_query": query,
+                    "live_search": False, "note": tv.get("note")}
+    return None
+
+
 def handle_tool(name: str, args: dict, demo_id: str, mine: list[str], heard: str, frame: bytes | None = None) -> dict:
+    if name == "find_training_video":
+        q = str(args.get("query") or "").strip() or "spill kit containment safety training"
+        video = _training_video(q)
+        if not video:
+            return {"error": "no suitable training video found right now; give the SOP steps instead"}
+        return {"_show": {"what": "video", **video}, "shown": f"YouTube training video '{video['title']}' is playing on the screen",
+                "say": "Tell the worker in one short sentence that you searched YouTube and a short training video is on their screen "
+                       "(external training, not a Vedanta SOP). Do not describe it; then continue the flow."}
     if name == "show_on_screen":
         k = v2.kb()
         demo = next((d for d in k["demos"] if d["demoId"] == demo_id), None) or {}

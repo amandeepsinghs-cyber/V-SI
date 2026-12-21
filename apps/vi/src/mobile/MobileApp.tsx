@@ -282,6 +282,7 @@ export const MobileApp: React.FC<Props> = ({
   const [sentTickets, setSentTickets] = useState<Record<number, any>>({}); // the request each card created (live status card)
   const [confirmingTicketIdx, setConfirmingTicketIdx] = useState<number | null>(null);
   const [expandedVideoIdx, setExpandedVideoIdx] = useState<number | null>(null);
+  const [liveVideo, setLiveVideo] = useState<any>(null); // a YouTube training clip found by Gemini Live (find_training_video)
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [visualError, setVisualError] = useState<string | null>(null);
   const [requestedVisualMode, setRequestedVisualMode] = useState<'none' | 'blueprint' | '3d'>('none');
@@ -312,6 +313,13 @@ export const MobileApp: React.FC<Props> = ({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const visibleMessages = messages.filter((m) => m.intent !== 'welcome');
+  useEffect(() => {
+    // a YouTube training clip just arrived: open it right away so it plays in the chat
+    for (let i = visibleMessages.length - 1; i >= Math.max(0, visibleMessages.length - 2); i--) {
+      if (visibleMessages[i]?.metadata?.training_video?.youtube_id) { setExpandedVideoIdx(i); break; }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleMessages.length]);
   // P7: full-screen Live mode opens whenever Live starts; "Chat" minimises it while Live keeps running
   const [liveModeOpen, setLiveModeOpen] = useState(true);
   const visibleMessagesRef = useRef(0);
@@ -434,6 +442,7 @@ export const MobileApp: React.FC<Props> = ({
       if (sh.what === 'sop' && sh.sopId) setSopOpen({ sopId: sh.sopId, n: sh.n ?? undefined });
       else if (sh.what === 'machine' && sh.assetId) setMachineOpen({ assetId: sh.assetId });
       else if (sh.what === 'past_fixes') { setLiveModeOpen(false); setDrawerView('library'); }
+      else if (sh.what === 'video' && (sh as any).youtube_id) { setLiveModeOpen(false); setDrawerView('none'); setLiveVideo(sh as any); }
     };
     window.addEventListener('vi-show', onShow);
     const onVoice = (ev: Event) => {
@@ -794,6 +803,29 @@ export const MobileApp: React.FC<Props> = ({
       )}
       <OfflineStrip o={offline} onOpenPack={() => { setDrawerView('offline'); setDrawerOpen(false); }} />
       <UrgentAlert user={user} tickets={tickets} onOpen={() => { setDrawerView('tickets'); setDrawerOpen(false); }} />
+      {liveVideo && (
+        <div className="vi-live-video mx-3 mb-2 p-2.5 rounded-2xl bg-white border border-[#d2e3fc] shadow-sm space-y-1.5 shrink-0" data-video={liveVideo.youtube_id}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[#0f172a] truncate">{liveVideo.title}</div>
+              <div className="text-[9.5px] text-[#64748b]">{liveVideo.source}{liveVideo.duration ? ` • ${liveVideo.duration}` : ''}</div>
+            </div>
+            <button onClick={() => setLiveVideo(null)} className="px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#475569] text-[10px] font-bold cursor-pointer shrink-0">Close</button>
+          </div>
+          {liveVideo.searched_query && <div className="vi-yt-search text-[10.5px] font-semibold text-[#1a73e8]">🔎 Searched YouTube for: “{liveVideo.searched_query}”</div>}
+          <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
+            <iframe
+              className="vi-youtube absolute inset-0 w-full h-full"
+              src={`https://www.youtube-nocookie.com/embed/${liveVideo.youtube_id}?start=${liveVideo.start || 0}${liveVideo.end ? `&end=${liveVideo.end}` : ''}&rel=0&modestbranding=1&playsinline=1`}
+              title={liveVideo.title}
+              allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+          </div>
+          <a href={`https://www.youtube.com/watch?v=${liveVideo.youtube_id}${liveVideo.start ? `&t=${liveVideo.start}s` : ''}`} target="_blank" rel="noopener noreferrer" className="vi-yt-open inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ff0000] text-white text-[10px] font-bold">▶ Open in YouTube ↗</a>
+          {liveVideo.note && <div className="text-[9.5px] text-[#64748b]">{liveVideo.note}</div>}
+        </div>
+      )}
 
       {/* Main Content Area */}
       <div className={`flex-1 overflow-y-auto px-4 flex flex-col relative z-10 ${drawerView === 'none' ? 'pb-24' : 'pb-4'}`}>
@@ -1516,7 +1548,7 @@ export const MobileApp: React.FC<Props> = ({
                     <div className="text-[11.5px] font-bold text-[#0f172a]">{m.metadata.proposed_ticket.title}</div>
                     {m.metadata.proposed_ticket.queue_name && (
                       <div className="text-[10px] text-[#78350f] font-semibold">
-                        Goes to: {m.metadata.proposed_ticket.queue_name}
+                        Goes to: {String(m.metadata.proposed_ticket.queue_name).replace(/^[A-Z0-9-]+ · /, '')}
                       </div>
                     )}
                     <div className="text-[10px] text-[#92400e]">
@@ -1564,7 +1596,24 @@ export const MobileApp: React.FC<Props> = ({
                     </div>
                     {expandedVideoIdx === idx && (
                       <div className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a] p-3 space-y-2 flow-card">
-                        {m.metadata.training_video.embed_url ? (
+                        {m.metadata.training_video.youtube_id ? (
+                          <div className="space-y-1.5">
+                            {m.metadata.training_video.searched_query && (
+                              <div className="vi-yt-search text-[10.5px] font-semibold text-[#1a73e8]">🔎 Searched YouTube for: “{m.metadata.training_video.searched_query}”</div>
+                            )}
+                            <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
+                              <iframe
+                                className="vi-youtube absolute inset-0 w-full h-full"
+                                src={`https://www.youtube-nocookie.com/embed/${m.metadata.training_video.youtube_id}?start=${m.metadata.training_video.start || 0}${m.metadata.training_video.end ? `&end=${m.metadata.training_video.end}` : ''}&rel=0&modestbranding=1&playsinline=1`}
+                                title={m.metadata.training_video.title}
+                                allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                                allowFullScreen
+                              />
+                            </div>
+                            <a href={`https://www.youtube.com/watch?v=${m.metadata.training_video.youtube_id}${m.metadata.training_video.start ? `&t=${m.metadata.training_video.start}s` : ''}`} target="_blank" rel="noopener noreferrer" className="vi-yt-open inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ff0000] text-white text-[10px] font-bold">▶ Open in YouTube ↗</a>
+                            {m.metadata.training_video.note && <div className="text-[9.5px] text-[#64748b]">{m.metadata.training_video.note}</div>}
+                          </div>
+                        ) : m.metadata.training_video.embed_url ? (
                           <video src={m.metadata.training_video.embed_url} controls className="w-full rounded-lg" />
                         ) : (
                           <div className="text-[10.5px] text-[#cbd5e1] space-y-1.5">

@@ -72,7 +72,11 @@ ASSIST_SYSTEM = (
     "trained spill team will clean it (with lastFinding.spillKit if given), and give their own SOP steps (stop work, keep people clear, "
     "barricade, escalate). Unless lastFinding.reportRaised is true, end the reply by asking whether you should register an incident report "
     "for it (e.g. 'Kya main iska incident report register kar doon?' in their language), and fill 'request' from lastFinding with "
-    "actionType 'hazard_report'."
+    "actionType 'hazard_report'. "
+    "VIDEO: if they ask for a video or clip after a finding, build a short English YouTube search query for instruction and mitigation of "
+    "exactly this situation from lastFinding (hazard, asset type, fluid; e.g. 'hydraulic oil spill pump spill kit containment training') and "
+    "return it in videoQuery; in the reply say in one short sentence that you searched YouTube and here is a short training video (external "
+    "training, not a Vedanta SOP). Do not describe the video; the app plays it on screen."
 )
 
 ASSIST_SCHEMA = (
@@ -81,7 +85,8 @@ ASSIST_SCHEMA = (
     '"intent": "greeting"|"question"|"next_step"|"check_scene"|"raise_request"|"report"|"other", '
     '"reply": str (≤ 3 short sentences, their language), "grounding": "sop"|"advisory"|"none", "sopLineIds": [str] (≤ 3, exact), '
     '"dronaId": str|null (cardId of a past fix you used), "reportType": "shift"|"wcr"|"incident"|null (when intent is report: WCR = work completion report for a finished job; incident = hazard / incident report; else shift), "request": {"title": str (≤ 10 words, English), "finding": str (≤ 25 words, English), "priority": "P1"|"P2"|"P3", '
-    '"actionType": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"} | null}'
+    '"actionType": "maintenance_request"|"ground_support_request"|"sick_wagon_request"|"hazard_report"|"stop_work"} | null, '
+    '"videoQuery": str|null (only when they ask for a video)}'
 )
 
 

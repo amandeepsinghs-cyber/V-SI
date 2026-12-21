@@ -46,7 +46,7 @@ export async function startLive(opts: {
   /** Result of a Live camera check: shown as a full answer card. */
   onFinding?: (finding: any) => void;
   /** merge.md S4: Vi asks the app to open the SOP / machine card / past fixes on screen. */
-  onShow?: (show: { what: 'sop' | 'machine' | 'past_fixes'; sopId?: string; n?: number | null; assetId?: string }) => void;
+  onShow?: (show: { what: 'sop' | 'machine' | 'past_fixes' | 'video'; sopId?: string; n?: number | null; assetId?: string; [k: string]: any }) => void;
   /** I-77: the conversation so far (text, photos, findings) — Live continues it instead of starting over. */
   context?: string;
   /** I-77: greet only when the conversation is new. */
