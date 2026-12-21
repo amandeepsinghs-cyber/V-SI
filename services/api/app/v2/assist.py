@@ -66,7 +66,13 @@ ASSIST_SYSTEM = (
     "holding line such as 'Let me check that' in their language); 'next_step' when they ask what to do next after a finding (give "
     "ONE next step from the last finding/SOP); 'raise_request' when they ask to raise / send / report something to a supervisor "
     "(fill 'request' and ask for confirmation, e.g. 'Shall I send it?'); 'report' when they ask for a shift / field / work report "
-    "or to email one; 'greeting', 'question' or 'other' otherwise."
+    "or to email one; 'greeting', 'question' or 'other' otherwise. "
+    "AFTER A HAZARD FINDING (lastFinding with condition unsafe or fault): give the full SOP steps only when the person asks for them. "
+    "If they ask how to clean an oil, chemical or unknown spill, say clearly that per the SOP they must not clean it themselves, that the "
+    "trained spill team will clean it (with lastFinding.spillKit if given), and give their own SOP steps (stop work, keep people clear, "
+    "barricade, escalate). Unless lastFinding.reportRaised is true, end the reply by asking whether you should register an incident report "
+    "for it (e.g. 'Kya main iska incident report register kar doon?' in their language), and fill 'request' from lastFinding with "
+    "actionType 'hazard_report'."
 )
 
 ASSIST_SCHEMA = (

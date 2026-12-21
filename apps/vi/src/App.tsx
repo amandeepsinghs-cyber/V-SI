@@ -520,9 +520,10 @@ export const App: React.FC = () => {
     const res = await api.confirmTicket({ session_id: sid, ...proposed });
     if (res.comms?.android_notification) {
       setNotification(res.comms.android_notification);
-      setSignalBanner(`Request ${res.ticket?.ticket_id} sent to ${res.comms.recipient} for approval`);
+      setSignalBanner(`Request ${res.ticket?.ticket_id} sent to ${String(res.comms.recipient || '').replace(/^[A-Z0-9-]+ · /, '')} for approval`);
     }
     await refreshUserScopedData(sid);
+    return res.ticket;
   };
 
   const speakInLanguage = (text: string, _locale = 'en-IN') => void speak(text); // Vi's own voice (D26)

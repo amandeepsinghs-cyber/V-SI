@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import re
 import time
 from typing import Any
 
@@ -135,12 +136,21 @@ async def text_turn(*, user: dict[str, Any], session_id: str, message: str, phot
     sop_ref = cites[0]["sopId"] if cites else ""
     asset_id = next((d.get("assetId") for d in v2.kb()["demos"] if d["demoId"] == _demo(user)), None)
     rq = out.get("request")
+    lf = _LAST_FINDING.get(session_id) or {}
+    if lf.get("assetId"):
+        asset_id = lf["assetId"]  # follow-ups are about the asset Vi just identified, not the worker's usual machine
+    if (not rq and lf.get("condition") in ("unsafe", "fault") and not lf.get("reportRaised")
+            and out.get("intent") in ("question", "next_step") and out.get("grounding") == "sop"):
+        act = lf.get("action") or {}
+        rq = {"title": act.get("title") or "Incident report", "finding": lf.get("findingEn") or lf.get("finding") or "",
+              "priority": act.get("priority") or "P2", "actionType": "hazard_report"}
     meta: dict[str, Any] = {
         "grounding": out.get("grounding"), "sources": _sources(cites, out.get("grounding")), "sop": _sop_block(cites, lang),
         "past_fix": out.get("drona"), "assist_intent": out.get("intent"), "report_type": out.get("reportType"),
         "proposed_ticket": _proposal(user, title=rq["title"], summary=rq.get("finding") or rq["title"], asset_id=asset_id,
                                      priority=rq.get("priority") or "P2", action_type=rq.get("actionType"),
-                                     line_ids=[c["lineId"] for c in cites], part_codes=[], component_id=None, sop_ref=sop_ref) if rq else None,
+                                     line_ids=[c["lineId"] for c in cites], part_codes=[], component_id=lf.get("componentId"), sop_ref=sop_ref,
+                                     photo_url=lf.get("photoUrl") or "") if rq else None,
         "visual_context": _visual_context(asset_id, None, sop_ref) if cites else {"show_visual_actions": False},
         "analysis_mode": out.get("model"), "total_latency_ms": int((time.perf_counter() - t0) * 1000),
     }
@@ -210,6 +220,9 @@ def analysis_meta(user: dict[str, Any], session_id: str, out: dict[str, Any], *,
             sop_ref=sop_ref, photo_url=media_url if mime_type.startswith("image/") else "")
     if not out_of_scope:
         _LAST_FINDING[session_id] = {x: out.get(x) for x in ("assetId", "componentId", "condition", "finding", "findingEn", "sopLineIds", "action")}
+        if asset:  # what the worker needs for follow-ups ("how do I clean it?", "register a report")
+            _LAST_FINDING[session_id].update({"assetName": asset["name"], "spillKit": (asset.get("facts") or {}).get("spillKit")})
+        _LAST_FINDING[session_id].update({"photoUrl": media_url if mime_type.startswith("image/") else "", "reportRaised": False})
     intent = "unrelated_media" if out_of_scope else ("hazard_mitigation" if cond == "unsafe" else "invoice_check" if inv else "equipment_check")
     return reply, lang, intent, meta
 
@@ -312,9 +325,12 @@ async def confirm_request(*, user: dict[str, Any], session_id: str, body: Any) -
         requestedBy=f"{user['full_name']} · {user.get('job_title') or user['role']}"))
     rec.update({"viUserId": user["user_id"], "viSiteId": user["site_id"], "viSessionId": session_id,
                 "completedSteps": list(body.completed_steps or [])})
+    if session_id in _LAST_FINDING:
+        _LAST_FINDING[session_id]["reportRaised"] = True  # stop offering the incident report in this conversation
     v2._save(rec)
     ticket = ticket_from_request(rec)
-    reply = f"Request {ticket['ticket_id']} sent to {ticket['approver'] or 'the approver'} for approval."
+    to = re.sub(r"^[A-Z0-9-]+ · ", "", ticket["approver"] or "") or "the approver"  # 'P05 · Shift In-charge' -> 'Shift In-charge'
+    reply = f"Incident report {ticket['ticket_id']} sent to {to} for approval."
     comms = {"recipient": ticket["approver"] or "the approver", "email_sent": False,
              "android_notification": {"app": "Vi", "title": "Request sent for approval", "body": f"{ticket['ticket_id']} · {ticket['title']}"}}
     append_chat_message(session_id, user["user_id"], "assistant", reply, language="English", intent="request_logged",

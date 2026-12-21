@@ -85,7 +85,7 @@ interface Props {
     ticket_type?: string;
     queue_name?: string;
     completed_steps?: string[];
-  }) => Promise<void>;
+  }) => Promise<any>;
   onUploadMedia: (file: File, prompt?: string, signal?: AbortSignal) => Promise<void>;
   onSendSample: (sampleId: string, label: string, prompt?: string, signal?: AbortSignal) => Promise<void>;
   /** Live is on: speak a line through it (returns false when Live is off). */
@@ -279,6 +279,7 @@ export const MobileApp: React.FC<Props> = ({
   const [sendingKind, setSendingKind] = useState<MediaKind | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
   const [confirmedTickets, setConfirmedTickets] = useState<Record<number, 'confirmed' | 'dismissed'>>({});
+  const [sentTickets, setSentTickets] = useState<Record<number, any>>({}); // the request each card created (live status card)
   const [confirmingTicketIdx, setConfirmingTicketIdx] = useState<number | null>(null);
   const [expandedVideoIdx, setExpandedVideoIdx] = useState<number | null>(null);
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
@@ -499,7 +500,8 @@ export const MobileApp: React.FC<Props> = ({
       // Automatically attach every Level-1 checkbox step the worker completed in this chat!
       const msgSteps: string[] = visibleMessages[msgIdx]?.metadata?.sop?.steps || [];
       const doneSteps = msgSteps.filter((_, si) => checkedSteps[`${msgIdx}-${si}`]);
-      await onConfirmTicket({ ...proposed, completed_steps: doneSteps });
+      const tk = await onConfirmTicket({ ...proposed, completed_steps: doneSteps });
+      if (tk?.ticket_id) setSentTickets((p) => ({ ...p, [msgIdx]: tk }));
       setConfirmedTickets((p) => ({ ...p, [msgIdx]: 'confirmed' }));
       setVoiceFeedback(`Sent to ${proposed.queue_name || 'the approver'} for approval.`);
     } finally {
@@ -1464,6 +1466,39 @@ export const MobileApp: React.FC<Props> = ({
                       )}
                   </div>
                 )}
+
+                {/* Sent request: the card stays on screen and shows live status (sent → waiting → approved / rejected) */}
+                {m.sender === 'assistant' && m.metadata?.proposed_ticket && (() => {
+                  const sent0 = sentTickets[idx] || (confirmedTickets[idx] === 'confirmed' ? null : visibleMessages.slice(idx + 1).find((x) => x.intent === 'request_logged')?.metadata?.ticket);
+                  if (!sent0 || confirmedTickets[idx] === 'dismissed') return null;
+                  const live = tickets.find((t) => t.ticket_id === sent0.ticket_id) || sent0;
+                  const st = live.raw_status || 'pending_approval';
+                  const to = String(live.approver || m.metadata.proposed_ticket.queue_name || 'the approver').replace(/^[A-Z0-9-]+ · /, '');
+                  const ok = st === 'approved' || st === 'next_step' || st === 'closed';
+                  const rej = st === 'rejected';
+                  const nLines = (m.metadata.proposed_ticket.sop_line_ids || []).length;
+                  return (
+                    <div className="vi-request-sent mt-3 p-3 rounded-2xl bg-[#ecfdf3] border border-[#86efac] space-y-1.5 flow-card" data-ticket={live.ticket_id} data-status={st}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#15803d]">✓ Incident report sent</span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#bbf7d0] text-[#166534]">{live.ticket_id}</span>
+                      </div>
+                      <div className="text-[11.5px] font-bold text-[#0f172a]">{live.title || m.metadata.proposed_ticket.title}</div>
+                      <div className="text-[10.5px] text-[#166534]">
+                        To: <b>{to}</b>
+                        {' · includes '}{[m.metadata.proposed_ticket.photo_url ? 'your photo' : '', nLines ? `${nLines} verified SOP line${nLines > 1 ? 's' : ''}` : '', m.metadata.proposed_ticket.asset_id ? `asset ${m.metadata.proposed_ticket.asset_id}` : ''].filter(Boolean).join(', ') || 'the details'}
+                      </div>
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <span className={`vi-request-status text-[10.5px] font-extrabold px-2.5 py-1 rounded-full ${ok ? 'bg-[#16a34a] text-white' : rej ? 'bg-[#dc2626] text-white' : 'bg-[#fef3c7] text-[#92400e]'}`}>
+                          {ok ? `✓ Approved${live.decided_by ? ` by ${String(live.decided_by).replace(/^[A-Z0-9-]+ · /, '')}` : ''}` : rej ? 'Rejected' : '⏳ Waiting for approval'}
+                        </span>
+                        {live.report_html_url && (
+                          <a href={live.report_html_url} target="_blank" rel="noreferrer" className="text-[10.5px] font-bold text-[#005298] underline">Open report ↗</a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Human-in-the-Loop Repair / Incident Approval Card (Agent Auto-Populates Everything — Worker Only Approves!) */}
                 {m.sender === 'assistant' && m.metadata?.proposed_ticket && !confirmedTickets[idx] && !visibleMessages.slice(idx + 1).some((x) => x.intent === 'request_logged') && (
