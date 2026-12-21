@@ -283,6 +283,7 @@ export const MobileApp: React.FC<Props> = ({
   const [confirmingTicketIdx, setConfirmingTicketIdx] = useState<number | null>(null);
   const [expandedVideoIdx, setExpandedVideoIdx] = useState<number | null>(null);
   const [liveVideo, setLiveVideo] = useState<any>(null); // a YouTube training clip found by Gemini Live (find_training_video)
+  const [liveDoc, setLiveDoc] = useState<any>(null); // I-83: request sent / report made by Gemini Live, pinned so it stays visible
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
   const [visualError, setVisualError] = useState<string | null>(null);
   const [requestedVisualMode, setRequestedVisualMode] = useState<'none' | 'blueprint' | '3d'>('none');
@@ -443,6 +444,8 @@ export const MobileApp: React.FC<Props> = ({
       else if (sh.what === 'machine' && sh.assetId) setMachineOpen({ assetId: sh.assetId });
       else if (sh.what === 'past_fixes') { setLiveModeOpen(false); setDrawerView('library'); }
       else if (sh.what === 'video' && (sh as any).youtube_id) { setLiveModeOpen(false); setDrawerView('none'); setLiveVideo(sh as any); }
+      else if (sh.what === 'request' && (sh as any).request?.requestId) { setLiveModeOpen(false); setDrawerView('none'); setLiveDoc({ ...(sh as any).request, _doc: 'request' }); }
+      else if (sh.what === 'report' && (sh as any).report?.reportId) { setLiveModeOpen(false); setDrawerView('none'); setLiveDoc({ ...(sh as any).report, _doc: 'report' }); }
     };
     window.addEventListener('vi-show', onShow);
     const onVoice = (ev: Event) => {
@@ -824,6 +827,40 @@ export const MobileApp: React.FC<Props> = ({
           </div>
           <a href={`https://www.youtube.com/watch?v=${liveVideo.youtube_id}${liveVideo.start ? `&t=${liveVideo.start}s` : ''}`} target="_blank" rel="noopener noreferrer" className="vi-yt-open inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ff0000] text-white text-[10px] font-bold">▶ Open in YouTube ↗</a>
           {liveVideo.note && <div className="text-[9.5px] text-[#64748b]">{liveVideo.note}</div>}
+        </div>
+      )}
+      {liveDoc && liveDoc._doc === 'request' && (() => {
+        const t = tickets.find((x) => x.ticket_id === liveDoc.requestId);
+        const st = t?.raw_status || liveDoc.status || 'pending_approval';
+        const ok = st === 'approved' || st === 'next_step' || st === 'closed';
+        const rej = st === 'rejected';
+        const to = String(t?.approver || liveDoc.approver || 'the approver').replace(/^[A-Z0-9-]+ · /, '');
+        return (
+          <div className="vi-request-sent vi-live-doc mx-3 mb-2 p-3 rounded-2xl bg-[#ecfdf3] border border-[#86efac] space-y-1 shrink-0" data-ticket={liveDoc.requestId} data-status={st}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#15803d]">✓ {liveDoc.actionType === 'hazard_report' ? 'Incident report sent' : 'Request sent'}</span>
+              <button onClick={() => setLiveDoc(null)} className="px-2.5 py-1 rounded-full bg-white text-[#475569] text-[10px] font-bold cursor-pointer shrink-0">Close</button>
+            </div>
+            <div className="text-[12px] font-bold text-[#0f172a]">{liveDoc.requestId} · {liveDoc.title}</div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] text-[#334155]">Goes to: {to}</span>
+              <span className={`vi-request-status text-[10.5px] font-extrabold px-2.5 py-1 rounded-full ${ok ? 'bg-[#16a34a] text-white' : rej ? 'bg-[#dc2626] text-white' : 'bg-[#fef3c7] text-[#92400e]'}`}>
+                {ok ? '✓ Approved' : rej ? 'Rejected' : 'Waiting for approval'}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+      {liveDoc && liveDoc._doc === 'report' && (
+        <div className="vi-live-doc mx-3 mb-2 p-3 rounded-2xl bg-white border border-[#d2e3fc] shadow-sm flex items-center justify-between gap-2 shrink-0" data-report={liveDoc.reportId}>
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#1a73e8]">📄 {liveDoc.kind || 'Report'} ready</div>
+            <div className="text-[12px] font-bold text-[#0f172a] truncate">{liveDoc.reportId}</div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <a href={`/api/reports/${encodeURIComponent(liveDoc.reportId)}.html`} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold">Open</a>
+            <button onClick={() => setLiveDoc(null)} className="px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#475569] text-[10px] font-bold cursor-pointer">Close</button>
+          </div>
         </div>
       )}
 

@@ -639,6 +639,7 @@ export const App: React.FC = () => {
         },
         onRequest: (req) => {
           setSignalBanner(`Request ${req?.requestId ?? ''} sent to ${req?.approver ?? 'the approver'} for approval`);
+          window.dispatchEvent(new CustomEvent('vi-show', { detail: { what: 'request', request: req } })); // I-83: pin the sent card above Live
           refreshUserScopedData(liveSidRef.current).catch(() => undefined);
         },
         onChecking: () => setLiveCaption('Vi is looking through the camera…'),
@@ -653,6 +654,7 @@ export const App: React.FC = () => {
         onReport: (rep) => {
           if (!rep?.reportId) return;
           setSignalBanner(`${rep.kind || 'Report'} ${rep.reportId} is ready. Open it from the chat.`);
+          window.dispatchEvent(new CustomEvent('vi-show', { detail: { what: 'report', report: rep } })); // I-83: pin the report card above Live
           api
             .saveLiveTurn(liveSidRef.current, '', `${rep.kind || 'Report'} ${rep.reportId} is ready.`, rep.reportId)
             .then(() => refreshUserScopedData(liveSidRef.current))

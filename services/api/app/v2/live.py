@@ -96,6 +96,14 @@ def system_instruction(demo_id: str | None) -> str:
         "(a) if the worker has NOT said it is on a conveyor belt, NEVER assume a conveyor belt, NEVER say pull-cord, lever or emergency stop, and NEVER mention CV-12 or a fire point — give only the general alarm-and-safety line from VSI-HSE-SOP-01 line 40 (raise the fire alarm / call point, stay clear, evacuate if it is not small) and ask them to take a photo or record a short video with the camera button so you can see what and where it is; "
         "(b) only if the worker explicitly says the fire is on a conveyor belt, give the conveyor stop-and-alarm line (pull-cord / emergency stop, shout Fire, alarm call point) from VSI-FIRE-SOP-01 and ask for a short video or photo — still do not give the fire point or extinguisher advice yet. "
         "Once you have SEEN the fire (a clip or photo result on their screen, or the Live camera), give the stop-and-alarm line briefly, then (if the fire is at a machine with nearestFirePoint) tell them where the extinguishers are, and open with the worker's location so it is clear the answer is specific to where they are, e.g. 'Based on your location — Mill Building 2, the mill-feed gallery at the CV-12 tail end — the nearest fire point, FP-3, is at the gallery's main entrance, about 15 metres to your left'. When they then show the extinguishers, say these are the ones at that fire point if they match. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name the right one from what you actually see (for a belt, cable or motor fire: CO2 or Dry Powder, never Water or Foam) and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
+        "AFTER A HAZARD FINDING (a spill, leak, fire or other unsafe condition was seen): give the full SOP steps only when the worker asks for them. "
+        "NEVER tell the worker to clean, wipe or absorb an oil, chemical or unknown spill themselves — per VSI-HSE-SOP-01 only the trained spill team "
+        "cleans it (with spill kit SK-4); the worker stops work, keeps people clear, barricades and escalates. Then ask whether you should register "
+        "an incident report (e.g. 'Kya main iska incident report register kar doon?'). "
+        "INCIDENT REPORT: when the worker asks to make, register or send an incident / hazard report (or to send it for approval), treat it as a "
+        "request to the approver: say in one sentence what you will send and to whom, ask 'Bhej doon?', and after a clear yes call create_request "
+        "with action_type 'hazard_report' (do NOT call make_report for this). After it returns, say the id, that it was sent to the approver and "
+        "that it is shown on their screen. There is NO Email button and nothing is emailed — never mention email. "
         "VIDEO: when the worker asks for a video or clip to watch or to understand the steps, call find_training_video with a short English "
         "query built from the situation (hazard, asset type, fluid); never say you have no video. "
         "SHOW ON SCREEN: when the worker asks to see / show / open the SOP, the machine or diagram, or past fixes, call show_on_screen "
@@ -108,7 +116,7 @@ def system_instruction(demo_id: str | None) -> str:
         "KNOWLEDGE: for anything not covered by the lines below — other machines or procedures, what was done before, part numbers, rules — "
         "call search_knowledge first and answer ONLY from what it returns (cite SOP line numbers or past-fix ids it gives you); if it returns nothing "
         "relevant, say you do not have that in the Vedanta knowledge base. "
-        "If asked about status, call get_request_status. If asked for a report (shift report, report bana do, email the report), call make_report.  When you receive a message starting with [system update], announce it to the worker "
+        "If asked about status, call get_request_status. If asked for a shift report or WCR, call make_report (an incident / hazard report is create_request, see INCIDENT REPORT).  When you receive a message starting with [system update], announce it to the worker "
         f"in one short sentence in their language. {asset_txt}{memory_txt}\n\nSafety-verified SOP lines:\n" + "\n".join(lines[:140])
     )
 
@@ -161,7 +169,8 @@ def _tools():
         types.FunctionDeclaration(
             name="make_report",
             description="Create the shift / field report (WCR-style: requests, approvals, SOP citations, per-vertical roll-up, summary) "
-                        "and show it in the app with an Email button. Use when the worker or supervisor asks for a report or to email one.",
+                        "and pin it on the worker's screen with an Open link. Use when the worker or supervisor asks for a shift report or WCR. "
+                        "It does NOT send anything for approval and there is no Email button.",
             parameters=types.Schema(type="OBJECT", properties={
                 "scope": types.Schema(type="STRING", enum=["mine", "all"], description="'mine' = this worker's requests, 'all' = whole shift"),
                 "type": types.Schema(type="STRING", enum=["shift", "wcr", "incident"],
