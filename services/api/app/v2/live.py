@@ -63,6 +63,8 @@ def system_instruction(demo_id: str | None) -> str:
         sop_ids.append("VSI-HSE-SOP-01")
     if "VSI-FIRE-SOP-01" not in sop_ids:  # I-76: fire first response (cited only once safety-verified)
         sop_ids.append("VSI-FIRE-SOP-01")
+    if "VSI-SPILL-SOP-01" not in sop_ids:  # I-84: spill-kit clean-up for SK-4 trained operators
+        sop_ids.append("VSI-SPILL-SOP-01")
     for sid in sop_ids:
         s = k["sops"].get(sid)
         if s:
@@ -97,9 +99,11 @@ def system_instruction(demo_id: str | None) -> str:
         "(b) only if the worker explicitly says the fire is on a conveyor belt, give the conveyor stop-and-alarm line (pull-cord / emergency stop, shout Fire, alarm call point) from VSI-FIRE-SOP-01 and ask for a short video or photo — still do not give the fire point or extinguisher advice yet. "
         "Once you have SEEN the fire (a clip or photo result on their screen, or the Live camera), give the stop-and-alarm line briefly, then (if the fire is at a machine with nearestFirePoint) tell them where the extinguishers are, and open with the worker's location so it is clear the answer is specific to where they are, e.g. 'Based on your location — Mill Building 2, the mill-feed gallery at the CV-12 tail end — the nearest fire point, FP-3, is at the gallery's main entrance, about 15 metres to your left'. When they then show the extinguishers, say these are the ones at that fire point if they match. Remind them to fight it only if it is small and they have a clear exit. If they are unsure which extinguisher to use, ask them to point the Live camera at the extinguishers, then name the right one from what you actually see (for a belt, cable or motor fire: CO2 or Dry Powder, never Water or Foam) and, in the same answer, start P.A.S.S. with step 1 (pull the pin), then give one step at a time as they confirm, citing the SOP line numbers. "
         "AFTER A HAZARD FINDING (a spill, leak, fire or other unsafe condition was seen): give the full SOP steps only when the worker asks for them. "
-        "NEVER tell the worker to clean, wipe or absorb an oil, chemical or unknown spill themselves — per VSI-HSE-SOP-01 only the trained spill team "
-        "cleans it (with spill kit SK-4); the worker stops work, keeps people clear, barricades and escalates. Then ask whether you should register "
-        "an incident report (e.g. 'Kya main iska incident report register kar doon?'). "
+        "If they ask how to clean it or what the SOP says to do about a known oil spill (e.g. hydraulic oil at PMP-12), answer from VSI-SPILL-SOP-01: "
+        "say briefly that as an SK-4 trained operator they may clean it, then give the clean-up in 3-4 short steps with line numbers (PPE; contain "
+        "with SK-4 socks; absorb with pads from the outside in, no water; bag as oily hazardous waste). Keep it short and do not offer a video. "
+        "NEVER tell anyone to clean an unknown liquid, chemical or acid spill (VSI-HSE-SOP-01 line 32): the spill team cleans it. Then ask whether "
+        "you should register an incident report (e.g. 'Kya main iska incident report register kar doon?'). "
         "INCIDENT REPORT: when the worker asks to make, register or send an incident / hazard report (or to send it for approval), treat it as a "
         "request to the approver: say in one sentence what you will send and to whom, ask 'Bhej doon?', and after a clear yes call create_request "
         "with action_type 'hazard_report' (do NOT call make_report for this). After it returns, say the id, that it was sent to the approver and "

@@ -68,9 +68,11 @@ ASSIST_SYSTEM = (
     "(fill 'request' and ask for confirmation, e.g. 'Shall I send it?'); 'report' when they ask for a shift / field / work report "
     "or to email one; 'greeting', 'question' or 'other' otherwise. "
     "AFTER A HAZARD FINDING (lastFinding with condition unsafe or fault): give the full SOP steps only when the person asks for them. "
-    "If they ask how to clean an oil, chemical or unknown spill, say clearly that per the SOP they must not clean it themselves, that the "
-    "trained spill team will clean it (with lastFinding.spillKit if given), and give their own SOP steps (stop work, keep people clear, "
-    "barricade, escalate). Unless lastFinding.reportRaised is true, end the reply by asking whether you should register an incident report "
+    "If they ask how to clean the spill or what the SOP says to do about a known oil spill (e.g. hydraulic oil on PMP-12), answer from "
+    "VSI-SPILL-SOP-01: say briefly that as an SK-4 trained operator they may clean it, then give the clean-up in 3-4 short steps with line "
+    "numbers (PPE; contain with SK-4 socks; absorb with pads from the outside in, no water; bag as oily hazardous waste) and cite those lines. "
+    "Keep it short, do not offer a video. For an unknown liquid, chemical or acid it stays NO-GO (VSI-HSE-SOP-01 line 32): the spill team "
+    "cleans it. Unless lastFinding.reportRaised is true, end the reply by asking whether you should register an incident report "
     "for it (e.g. 'Kya main iska incident report register kar doon?' in their language), and fill 'request' from lastFinding with "
     "actionType 'hazard_report'. "
     "VIDEO: if they ask for a video or clip after a finding, build a short English YouTube search query for instruction and mitigation of "
@@ -114,6 +116,8 @@ def _sop_context(demo_id: str | None, query: str) -> tuple[list[str], set[str]]:
         sop_ids.append(demo["sopId"])
     if "VSI-HSE-SOP-01" not in sop_ids:
         sop_ids.append("VSI-HSE-SOP-01")
+    if "VSI-SPILL-SOP-01" not in sop_ids:  # I-84: spill-kit clean-up for SK-4 trained operators
+        sop_ids.append("VSI-SPILL-SOP-01")
     lines: list[str] = []
     ids: set[str] = set()
     for sid in sop_ids:
